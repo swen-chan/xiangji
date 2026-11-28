@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/rice/return",
+      "destination": "/api/rice-return"
+    }
+  ]
+}

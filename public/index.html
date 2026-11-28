@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+  <title>乡集志 · 大理乡建市集活地图</title>
+  <style>
+    :root {
+      --paper: #f6f5f0;
+      --card: #ffffff;
+      --ink: #223329;
+      --muted: #6c7a70;
+      --moss: #5b7a67;
+      --moss-dark: #3a5646;
+      --gold: #d4a359;
+      --gold-soft: #f7ecd7;
+      --line: #e2e5dc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Serif SC", "Microsoft YaHei", sans-serif;
+      background: var(--paper);
+      color: var(--ink);
+      min-height: 100vh;
+      background-image: radial-gradient(rgba(91,122,103,0.06) 1px, transparent 0);
+      background-size: 20px 20px;
+    }
+    .app { max-width: 980px; margin: 0 auto; padding: 16px 16px 88px; }
+    header {
+      display: flex; align-items: flex-end; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap; padding: 8px 0 16px; border-bottom: 1px solid var(--line);
+    }
+    .brand h1 { margin: 0; font-size: 28px; letter-spacing: 3px; color: var(--moss-dark); }
+    .brand p { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+    .header-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .badge {
+      font-size: 12px; padding: 5px 10px; border-radius: 999px;
+      background: #eaf0eb; color: var(--moss-dark); border: 1px solid var(--line);
+    }
+    .badge.live { background: #e3f4e8; color: #1d6b3b; border-color: #b7e2c5; }
+    button {
+      font: inherit; cursor: pointer; border-radius: 10px; border: 1px solid var(--line);
+      background: #fff; color: var(--ink); padding: 8px 14px; font-size: 14px; transition: .18s;
+    }
+    button:hover { transform: translateY(-1px); }
+    button.primary { background: var(--moss); color: #fff; border-color: var(--moss); }
+    button.primary:hover { background: var(--moss-dark); }
+    button.gold { background: var(--gold); color: #fff; border-color: var(--gold); font-weight: 600; }
+
+    .toolbar {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; flex-wrap: wrap; margin: 14px 0;
+    }
+    .filters { display: flex; gap: 8px; flex-wrap: wrap; }
+    .pill {
+      padding: 6px 13px; border-radius: 999px; font-size: 13px;
+      background: #fff; border: 1px solid var(--line); color: var(--muted);
+    }
+    .pill.active { background: var(--moss); color: #fff; border-color: var(--moss); }
+
+    .decay-box {
+      display: flex; align-items: center; gap: 10px; background: #fff;
+      padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: 12px; color: var(--muted);
+    }
+    .decay-box input[type=range] { width: 110px; accent-color: var(--gold); }
+    .decay-val { font-weight: 600; color: var(--moss-dark); min-width: 56px; }
+
+    .map-card {
+      position: relative; background: #fbfaf5; border: 1px solid var(--line);
+      border-radius: 20px; overflow: hidden; box-shadow: 0 8px 24px rgba(34,51,41,0.05);
+    }
+    .map-canvas {
+      position: relative; width: 100%; height: 460px;
+      background: linear-gradient(180deg, #eff3ec 0%, #f7f5ee 45%, #eef4f5 100%);
+    }
+    .map-bg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .stall-pin {
+      position: absolute; transform: translate(-50%, -50%);
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+      cursor: pointer; transition: transform .25s ease, opacity .25s ease; z-index: 2;
+    }
+    .stall-pin:hover { transform: translate(-50%, -56%) scale(1.06); z-index: 5; }
+    .stall-pin.selected { z-index: 6; transform: translate(-50%, -56%) scale(1.1); }
+    .lantern {
+      width: 46px; height: 46px; border-radius: 14px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px; background: #fff; border: 2px solid var(--moss);
+      box-shadow: 0 4px 12px rgba(34,51,41,0.12);
+      position: relative; transition: all .35s ease;
+    }
+    .stall-pin.hot .lantern {
+      border-color: var(--gold);
+      background: linear-gradient(135deg, #fffdf7, #f9ebd0);
+    }
+    .stall-label {
+      background: rgba(255,255,255,0.92); padding: 3px 8px; border-radius: 8px;
+      font-size: 12px; font-weight: 600; white-space: nowrap;
+      border: 1px solid var(--line); box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+    }
+    .heat-tag {
+      position: absolute; top: -8px; right: -8px;
+      background: var(--gold); color: #fff; font-size: 10px; font-weight: 700;
+      padding: 2px 5px; border-radius: 999px;
+    }
+    .map-float {
+      position: absolute; right: 14px; bottom: 14px; display: flex; gap: 8px; z-index: 8;
+    }
+
+    .grid-list {
+      margin-top: 16px; display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px;
+    }
+    .stall-mini {
+      background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px;
+      cursor: pointer; transition: .18s;
+    }
+    .stall-mini:hover { border-color: var(--moss); transform: translateY(-2px); }
+    .stall-mini h4 { margin: 0 0 4px; font-size: 15px; display: flex; justify-content: space-between; }
+    .meta { font-size: 12px; color: var(--muted); }
+
+    /* Drawer / Modal */
+    .overlay {
+      position: fixed; inset: 0; background: rgba(24,36,29,0.42);
+      display: none; align-items: flex-end; justify-content: center; z-index: 50; padding: 12px;
+    }
+    .overlay.open { display: flex; }
+    .sheet {
+      background: var(--paper); width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto;
+      border-radius: 20px; padding: 20px; border: 1px solid var(--line);
+      box-shadow: 0 18px 40px rgba(0,0,0,0.2);
+    }
+    .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .node-pill {
+      display: inline-block; font-size: 12px; padding: 3px 9px; border-radius: 999px;
+      background: #e6efe8; color: var(--moss-dark); margin-bottom: 6px;
+    }
+    .story-box {
+      background: #fff; border: 1px solid var(--line); border-radius: 14px;
+      padding: 14px; margin: 12px 0; font-size: 14px; line-height: 1.75;
+    }
+    .ai-box {
+      background: #f2f6f2; border: 1px dashed var(--moss); border-radius: 12px;
+      padding: 12px; margin: 12px 0; font-size: 13px; color: var(--moss-dark);
+    }
+    .actions-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+    .actions-row button { flex: 1; min-width: 140px; }
+
+    .form-group { margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+    .form-group input, .form-group select, .form-group textarea {
+      width: 100%; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line);
+      font: inherit; background: #fff;
+    }
+    .poster-preview {
+      margin-top: 12px; text-align: center;
+    }
+    .poster-preview canvas { max-width: 100%; border-radius: 12px; border: 1px solid var(--line); }
+
+    .toast {
+      position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+      background: var(--moss-dark); color: #fff; padding: 10px 18px; border-radius: 999px;
+      font-size: 13px; z-index: 100; display: none; box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+    }
+    .toast.show { display: block; }
+  </style>
+</head>
+<body>
+  <div class="toast" id="toast"></div>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <h1>乡集志</h1>
+        <p>大理乡建市集活地图 · 以图记乡，以米连人</p>
+      </div>
+      <div class="header-actions">
+        <span class="badge" id="envBadge">检测稻米接口中…</span>
+        <button class="primary" onclick="openOnboard()">+ 摊主入驻 / 生海报</button>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <div class="filters" id="filters">
+        <button class="pill active" data-cat="全部">全部</button>
+        <button class="pill" data-cat="美食饮品">美食饮品</button>
+        <button class="pill" data-cat="生态农产">生态农产</button>
+        <button class="pill" data-cat="手作器物">手作器物</button>
+        <button class="pill" data-cat="已收藏">★ 已收藏</button>
+      </div>
+      <div class="decay-box" title="模拟时间流逝，观察摊位热度衰减">
+        <span>⏳ 热度衰减模拟</span>
+        <input type="range" id="decaySlider" min="0" max="15" value="0" />
+        <span class="decay-val" id="decayLabel">今天</span>
+      </div>
+    </div>
+
+    <div class="map-card">
+      <div class="map-canvas" id="mapCanvas">
+        <!-- 极简矢量大理苍山洱海底图 -->
+        <svg class="map-bg" viewBox="0 0 900 460" preserveAspectRatio="none">
+          <path d="M0,120 Q140,40 280,105 T580,90 T900,115 L900,0 L0,0 Z" fill="#e2eae2" opacity="0.7"/>
+          <path d="M0,145 Q200,85 410,130 T900,135" fill="none" stroke="#c7d5c9" stroke-width="2" stroke-dasharray="6 6"/>
+          <path d="M60,310 Q280,250 510,300 T860,260" fill="none" stroke="#d5d8cc" stroke-width="18" stroke-linecap="round" opacity="0.65"/>
+          <path d="M220,160 Q320,280 280,420" fill="none" stroke="#d5d8cc" stroke-width="12" stroke-linecap="round" opacity="0.6"/>
+          <path d="M0,415 Q220,385 450,415 T900,405 L900,460 L0,460 Z" fill="#dce9ec" opacity="0.8"/>
+          <text x="26" y="42" fill="#7d9183" font-size="13" letter-spacing="4">苍山方向 · 北</text>
+          <text x="770" y="442" fill="#6f8d96" font-size="13" letter-spacing="4">洱海方向 · 东</text>
+        </svg>
+        <div id="pinsLayer"></div>
+        <div class="map-float">
+          <button class="gold" onclick="openBlindBox()">🎲 缘分盲盒</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-list" id="stallList"></div>
+  </div>
+
+  <!-- 摊位详情抽屉 -->
+  <div class="overlay" id="detailOverlay" onclick="if(event.target===this)closeDetail()">
+    <div class="sheet" id="detailSheet"></div>
+  </div>
+
+  <!-- 摊主入驻 + AI海报模态框 -->
+  <div class="overlay" id="onboardOverlay" onclick="if(event.target===this)closeOnboard()">
+    <div class="sheet">
+      <div class="sheet-head">
+        <div>
+          <span class="node-pill">供给端 · 10秒入驻</span>
+          <h3 style="margin:0;">摊主入驻 & 一键生成《乡集志》海报</h3>
+        </div>
+        <button onclick="closeOnboard()">关闭</button>
+      </div>
+      <div style="margin-top:14px;">
+        <div class="form-group">
+          <label>摊位名称</label>
+          <input id="fName" placeholder="例如：苍山古法菌菇小铺" />
+        </div>
+        <div class="form-group">
+          <label>所属乡建节点 / 来源地</label>
+          <input id="fNode" placeholder="例如：大理喜洲生态公社" />
+        </div>
+        <div class="form-group">
+          <label>品类</label>
+          <select id="fCat">
+            <option value="生态农产">生态农产</option>
+            <option value="美食饮品">美食饮品</option>
+            <option value="手作器物">手作器物</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>主打好物与摊主故事（写几句大白话，系统自动润色）</label>
+          <textarea id="fStory" rows="3" placeholder="例如：自己种的生态香菇，无农药，带大家尝尝山野的味道"></textarea>
+        </div>
+        <div class="actions-row">
+          <button class="primary" onclick="submitStall()">一键入驻并生成海报</button>
+        </div>
+        <div class="poster-preview" id="posterBox" style="display:none;">
+          <canvas id="posterCanvas" width="600" height="820"></canvas>
+          <div class="actions-row">
+            <button class="gold" onclick="downloadPoster()">下载高清 PNG 海报</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+const DEFAULT_STALLS = [
+  {
+    id: "stall-puhan",
+    name: "蒲韩风物小摊",
+    node: "山西·蒲韩新青年公社",
+    distance: "跨越 1,800 公里来到大理",
+    category: "生态农产",
+    icon: "🌾",
+    x: 24, y: 42,
+    heat: 12,
+    daysAgo: 0,
+    did: "@puhan.web5.xjdao.xyz",
+    story: "来自山西永济的乡村合作社，带来生态小麦面粉、古法石磨杂粮与新青年的乡建故事。",
+    aiPitch: "如果你只有 10 分钟，推荐先来这里聊聊：他们把北方麦田的合作社实践带到了大理市集。"
+  },
+  {
+    id: "stall-tea",
+    name: "山野古树茶寮",
+    node: "云南·景迈山合作社",
+    distance: "跨越 520 公里来到大理",
+    category: "美食饮品",
+    icon: "🍵",
+    x: 52, y: 34,
+    heat: 9,
+    daysAgo: 2,
+    did: "@jingmai.web5.xjdao.xyz",
+    story: "林下生态种植的古树普洱与手作烤茶，现场免费试饮一杯，欢迎用稻米换一包随行茶。",
+    aiPitch: "逛累了最佳落脚点！热茶解乏，摊主非常乐意分享林下生态护林的故事。"
+  },
+  {
+    id: "stall-mushroom",
+    name: "苍山菌菇实验室",
+    node: "大理·银桥乡建小院",
+    distance: "本地节点 · 距离 6 公里",
+    category: "生态农产",
+    icon: "🍄",
+    x: 74, y: 54,
+    heat: 7,
+    daysAgo: 4,
+    did: "@cangshan.web5.xjdao.xyz",
+    story: "返乡农人培育的生态菌包与风干野菌，现场可近距离观察菌丝生长，展后支持顺丰寄送。",
+    aiPitch: "带小朋友或对生态农业好奇的朋友必逛，可以把一盒会生长的菌包带回家。"
+  },
+  {
+    id: "stall-dye",
+    name: "蓝染布艺工坊",
+    node: "大理·周城手作联盟",
+    distance: "本地节点 · 距离 18 公里",
+    category: "手作器物",
+    icon: "🧵",
+    x: 36, y: 68,
+    heat: 6,
+    daysAgo: 6,
+    did: "@indigo.web5.xjdao.xyz",
+    story: "纯植物板蓝根发酵染缸，每一块方巾与帆布袋都有独一无二的扎染纹理。",
+    aiPitch: "想带一件有大理记忆、又不落俗套的伴手礼？这个摊位的植物染方巾很出片。"
+  },
+  {
+    id: "stall-coffee",
+    name: "保山小粒手冲车",
+    node: "云南·高黎贡咖啡农社",
+    distance: "跨越 210 公里来到大理",
+    category: "美食饮品",
+    icon: "☕",
+    x: 64, y: 74,
+    heat: 10,
+    daysAgo: 1,
+    did: "@gaoligong.web5.xjdao.xyz",
+    story: "高海拔蜜处理保山咖啡，由咖啡农直接烘焙带到市集，每一杯都在支持小农直采。",
+    aiPitch: "下午提神首选，风味偏柑橘与焦糖，摊主还能教你回家怎么冲不苦。"
+  }
+];
+
+let stalls = JSON.parse(localStorage.getItem("xjz_stalls") || "null") || DEFAULT_STALLS;
+let favorites = new Set(JSON.parse(localStorage.getItem("xjz_favs") || "[]"));
+let activeCat = "全部";
+let simDays = 0;
+let riceConfigured = false;
+let currentStallId = null;
+
+function saveLocal() {
+  localStorage.setItem("xjz_stalls", JSON.stringify(stalls));
+  localStorage.setItem("xjz_favs", JSON.stringify([...favorites]));
+}
+
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  setTimeout(() => el.classList.remove("show"), 3200);
+}
+
+// 热度衰减算法：每过 5 天亮度明显衰减，10 天后微弱
+function calcEffectiveHeat(stall) {
+  const totalDays = (stall.daysAgo || 0) + simDays;
+  const factor = Math.pow(0.55, totalDays / 5);
+  return Math.max(0.5, +(stall.heat * factor).toFixed(1));
+}
+
+function render() {
+  const pins = document.getElementById("pinsLayer");
+  const list = document.getElementById("stallList");
+  pins.innerHTML = "";
+  list.innerHTML = "";
+
+  const filtered = stalls.filter(s => {
+    if (activeCat === "全部") return true;
+    if (activeCat === "已收藏") return favorites.has(s.id);
+    return s.category === activeCat;
+  });
+
+  filtered.forEach(s => {
+    const eff = calcEffectiveHeat(s);
+    const glow = Math.min(26, eff * 2.2);
+    const opacity = Math.max(0.42, Math.min(1, 0.35 + eff / 10));
+
+    const pin = document.createElement("div");
+    pin.className = `stall-pin ${eff >= 6 ? "hot" : ""} ${currentStallId === s.id ? "selected" : ""}`;
+    pin.style.left = s.x + "%";
+    pin.style.top = s.y + "%";
+    pin.style.opacity = opacity;
+    pin.innerHTML = `
+      <div class="lantern" style="box-shadow: 0 0 ${glow}px rgba(212,163,89,${Math.min(0.85, eff/12)})">
+        <span>${s.icon || "🏮"}</span>
+        <span class="heat-tag">🌾${eff}</span>
+      </div>
+      <div class="stall-label">${s.name}</div>
+    `;
+    pin.onclick = () => openDetail(s.id);
+    pins.appendChild(pin);
+
+    const card = document.createElement("div");
+    card.className = "stall-mini";
+    card.innerHTML = `
+      <h4><span>${s.icon || "🏮"} ${s.name}</span><span style="color:var(--gold)">🌾 ${eff}</span></h4>
+      <div class="meta">${s.node} · ${s.category}</div>
+      <div class="meta" style="margin-top:6px;">${s.story.slice(0, 34)}…</div>
+    `;
+    card.onclick = () => openDetail(s.id);
+    list.appendChild(card);
+  });
+}
+
+function openDetail(id) {
+  currentStallId = id;
+  const s = stalls.find(x => x.id === id);
+  if (!s) return;
+  const eff = calcEffectiveHeat(s);
+  const isFav = favorites.has(s.id);
+
+  document.getElementById("detailSheet").innerHTML = `
+    <div class="sheet-head">
+      <div>
+        <span class="node-pill">${s.node} · ${s.distance}</span>
+        <h2 style="margin:4px 0 2px;">${s.icon || "🏮"} ${s.name}</h2>
+        <div class="meta">${s.did || "@node.web5.xjdao.xyz"} · 当前亮度热度 <strong>${eff}</strong>（${s.daysAgo + simDays === 0 ? "今日刚被点亮" : `距上次点亮 ${s.daysAgo + simDays} 天`}）</div>
+      </div>
+      <button onclick="closeDetail()">关闭</button>
+    </div>
+    <div class="story-box">${s.story}</div>
+    <div class="ai-box"><strong>✨ AI 逛集向导：</strong>${s.aiPitch}</div>
+    <div class="actions-row">
+      <button class="gold" onclick="lightWithRice('${s.id}')">🌾 送 1 粒稻米点亮摊位</button>
+      <button onclick="toggleFav('${s.id}')">${isFav ? "★ 已收藏（展后可找回）" : "☆ 收藏摊位"}</button>
+    </div>
+  `;
+  document.getElementById("detailOverlay").classList.add("open");
+  render();
+}
+
+function closeDetail() {
+  document.getElementById("detailOverlay").classList.remove("open");
+}
+
+function toggleFav(id) {
+  if (favorites.has(id)) {
+    favorites.delete(id);
+    showToast("已取消收藏");
+  } else {
+    favorites.add(id);
+    showToast("已加入收藏，市集结束后随时找回摊主");
+  }
+  saveLocal();
+  openDetail(id);
+}
+
+async function lightWithRice(stallId) {
+  if (!riceConfigured) {
+    // 未配置密钥时，给出清晰提示并允许本地模拟体验
+    const s = stalls.find(x => x.id === stallId);
+    if (s) {
+      s.heat += 3;
+      s.daysAgo = 0;
+      saveLocal();
+      openDetail(stallId);
+      showToast("演示模式：已模拟点亮！配置 Vercel 密钥后将跳转真实 xjdao.net 扣款");
+    }
+    return;
+  }
+
+  showToast("正在创建稻米支付订单…");
+  try {
+    const resp = await fetch("/api/payment-create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stallId, amount: "1" }),
+    });
+    const data = await resp.json();
+    if (!resp.ok || !data.checkoutUrl) {
+      showToast("建单失败：" + (data.error || "请检查环境变量配置"));
+      return;
+    }
+    window.location.href = data.checkoutUrl;
+  } catch (e) {
+    showToast("网络异常，请稍后重试");
+  }
+}
+
+function openBlindBox() {
+  const pick = stalls[Math.floor(Math.random() * stalls.length)];
+  showToast(`🎲 缘分盲盒为你抽中：${pick.name}（${pick.node}）`);
+  openDetail(pick.id);
+}
+
+function openOnboard() {
+  document.getElementById("onboardOverlay").classList.add("open");
+}
+function closeOnboard() {
+  document.getElementById("onboardOverlay").classList.remove("open");
+}
+
+function submitStall() {
+  const name = document.getElementById("fName").value.trim();
+  const node = document.getElementById("fNode").value.trim() || "大理乡建节点";
+  const category = document.getElementById("fCat").value;
+  const rawStory = document.getElementById("fStory").value.trim();
+  if (!name || !rawStory) {
+    showToast("请至少填写摊位名称和一句话故事");
+    return;
+  }
+
+  const newStall = {
+    id: "stall-" + Date.now().toString(36),
+    name,
+    node,
+    distance: "新入驻风物节点",
+    category,
+    icon: category === "美食饮品" ? "🍵" : category === "手作器物" ? "🏺" : "🌿",
+    x: 20 + Math.floor(Math.random() * 60),
+    y: 28 + Math.floor(Math.random() * 48),
+    heat: 8,
+    daysAgo: 0,
+    did: "@new.web5.xjdao.xyz",
+    story: rawStory,
+    aiPitch: `刚入驻的宝藏摊位！来自「${node}」，主打${category}，趁热去逛逛吧。`
+  };
+  stalls.unshift(newStall);
+  saveLocal();
+  render();
+  drawPoster(newStall);
+  showToast("入驻成功！已上架活地图并生成风物海报");
+}
+
+function drawPoster(stall) {
+  const box = document.getElementById("posterBox");
+  const canvas = document.getElementById("posterCanvas");
+  const ctx = canvas.getContext("2d");
+  box.style.display = "block";
+
+  // 宣纸底色
+  ctx.fillStyle = "#f6f5f0";
+  ctx.fillRect(0, 0, 600, 820);
+
+  // 边框
+  ctx.strokeStyle = "#5b7a67";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(24, 24, 552, 772);
+
+  // 顶部抬头
+  ctx.fillStyle = "#3a5646";
+  ctx.font = "bold 20px sans-serif";
+  ctx.fillText("乡集志 · 大理乡建市集风物档案", 52, 78);
+
+  // 节点标签
+  ctx.fillStyle = "#e6efe8";
+  ctx.fillRect(52, 108, 320, 38);
+  ctx.fillStyle = "#3a5646";
+  ctx.font = "18px sans-serif";
+  ctx.fillText(stall.node, 68, 134);
+
+  // 摊位名
+  ctx.fillStyle = "#223329";
+  ctx.font = "bold 44px sans-serif";
+  ctx.fillText(`${stall.icon} ${stall.name}`, 52, 220);
+
+  // 金色分割线
+  ctx.fillStyle = "#d4a359";
+  ctx.fillRect(52, 252, 120, 4);
+
+  // 故事正文自动换行
+  ctx.fillStyle = "#33473b";
+  ctx.font = "22px sans-serif";
+  const text = stall.story;
+  let y = 310;
+  for (let i = 0; i < text.length; i += 20) {
+    ctx.fillText(text.slice(i, i + 20), 52, y);
+    y += 38;
+  }
+
+  // 底部印章与说明
+  ctx.fillStyle = "#5b7a67";
+  ctx.fillRect(52, 650, 496, 100);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 22px sans-serif";
+  ctx.fillText("扫码进入《乡集志》活地图", 80, 692);
+  ctx.font = "16px sans-serif";
+  ctx.fillText("1 粒稻米点亮摊位 · 让每一次市集相遇成为长期连接", 80, 726);
+}
+
+function downloadPoster() {
+  const canvas = document.getElementById("posterCanvas");
+  const a = document.createElement("a");
+  a.download = "乡集志-风物海报.png";
+  a.href = canvas.toDataURL("image/png");
+  a.click();
+}
+
+// 绑定筛选与衰减滑块
+document.getElementById("filters").addEventListener("click", e => {
+  if (!e.target.classList.contains("pill")) return;
+  document.querySelectorAll(".pill").forEach(p => p.classList.remove("active"));
+  e.target.classList.add("active");
+  activeCat = e.target.dataset.cat;
+  render();
+});
+
+document.getElementById("decaySlider").addEventListener("input", e => {
+  simDays = Number(e.target.value);
+  document.getElementById("decayLabel").textContent = simDays === 0 ? "今天" : `${simDays} 天后`;
+  render();
+});
+
+// 初始化：检测环境状态 + 处理稻米支付回跳
+async function init() {
+  try {
+    const r = await fetch("/api/config");
+    const cfg = await r.json();
+    riceConfigured = !!cfg.configured;
+    const badge = document.getElementById("envBadge");
+    if (riceConfigured) {
+      badge.textContent = "🟢 已连接 xjdao 稻米支付";
+      badge.classList.add("live");
+    } else {
+      badge.textContent = "🟡 演示模式（待填密钥）";
+    }
+  } catch (e) {}
+
+  const qs = new URLSearchParams(window.location.search);
+  const status = qs.get("rice_status");
+  const litStall = qs.get("lit_stall");
+  if (status === "succeeded" && litStall) {
+    const s = stalls.find(x => x.id === litStall);
+    if (s) {
+      s.heat += 3;
+      s.daysAgo = 0;
+      saveLocal();
+      showToast(`🌾 支付成功！已为「${s.name}」点亮稻穗，热度回满！`);
+      openDetail(litStall);
+    }
+    window.history.replaceState({}, "", "/");
+  } else if (status && status !== "succeeded") {
+    showToast(`稻米支付状态：${status}`);
+    window.history.replaceState({}, "", "/");
+  }
+
+  render();
+}
+
+init();
+</script>
+</body>
+</html>

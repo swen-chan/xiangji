@@ -39,73 +39,72 @@ export function getOAuthConfig() {
   };
 }
 
-// 苍山洱海田野节点坐标（保留 A01~C04 编号以兼容硬件脉冲绑定，呈自然散落分布）
+// 苍山洱海田野节点坐标（保留 A01~C04 编号以兼容硬件脉冲绑定，共 10 个初始风物摊位 + 2 个空闲入驻展位）
 export const BOOTH_SLOTS = [
-  { boothId: "A01", x: 24.0, y: 40.0 },
-  { boothId: "A02", x: 36.0, y: 25.0 },
-  { boothId: "A03", x: 78.0, y: 29.0 },
-  { boothId: "A04", x: 86.0, y: 42.0 },
-  { boothId: "B01", x: 15.0, y: 55.0 },
-  { boothId: "B02", x: 49.0, y: 31.0 },
-  { boothId: "B03", x: 56.0, y: 48.0 },
-  { boothId: "B04", x: 72.0, y: 51.0 },
-  { boothId: "C01", x: 36.0, y: 66.0 },
-  { boothId: "C02", x: 21.0, y: 71.0 },
-  { boothId: "C03", x: 61.0, y: 71.0 },
-  { boothId: "C04", x: 83.0, y: 66.0 },
+  { boothId: "A01", x: 16.0, y: 31.0 },
+  { boothId: "A02", x: 39.0, y: 27.0 },
+  { boothId: "B02", x: 63.0, y: 28.0 },
+  { boothId: "A03", x: 84.0, y: 33.0 },
+  { boothId: "B01", x: 24.0, y: 52.0 },
+  { boothId: "B03", x: 49.0, y: 49.0 },
+  { boothId: "B04", x: 74.0, y: 51.0 },
+  { boothId: "A04", x: 88.0, y: 49.0 },
+  { boothId: "C01", x: 19.0, y: 72.0 },
+  { boothId: "C03", x: 48.0, y: 71.0 },
+  { boothId: "C02", x: 78.0, y: 70.0 },
+  { boothId: "C04", x: 64.0, y: 73.0 },
 ];
 
 const DEFAULT_STALLS = [
   {
     id: "stall-puhan",
     boothId: "A01",
-    name: "蒲韩风物小摊",
-    node: "山西·蒲韩新青年公社",
-    distance: "跨越 1,820 公里来到大理",
-    distanceKm: 1820,
+    name: "帮帮乡味生活馆",
+    node: "大理·帮帮乡村生活馆",
+    distance: "本地共创 · 距离 3 公里",
+    distanceKm: 3,
     originAngle: -38,
-    originLabel: "山西永济 · 1,820km",
+    originLabel: "大理古城 · 3km",
     category: "生态农产",
     icon: "🌾",
-    x: 24.0,
-    y: 40.0,
+    x: 16.0,
+    y: 31.0,
     heat: 14,
     daysAgo: 0,
     ownerName: "阿禾",
-    did: "@puhan.xjdao.net",
-    story: "来自山西永济的乡村合作社，几十户农人共耕共治，带来生态冬小麦石磨面粉、古法杂粮与新青年的返乡故事。",
-    aiPitch: "如果你只有 10 分钟，推荐先来 A01 展位聊聊：他们把北方麦田的合作社实践跨越山海带到了市集。",
+    did: "@bangbang.xjdao.net",
+    story: "摊头挂着牛皮纸手绘「本摊位支持稻米兑换 · 乡建DAO」牌匾，带来生态丝瓜络清洁刷、古法菜籽油与乡村风物。",
+    aiPitch: "主演示 A01 摊位（硬件语音脉冲已绑定）！现场支持扫稻米下单与点赞播报「有人给我们点赞啦」。",
     goods: [
-      { id: "puhan-flour", name: "石磨生态冬小麦面粉", spec: "1kg 袋装", price: 8 },
-      { id: "puhan-grain", name: "合作社古法五谷杂粮包", spec: "500g 装", price: 5 },
-      { id: "puhan-guoba", name: "手工全麦脆锅巴", spec: "现烤 1 袋", price: 3 },
+      { id: "puhan-loofah", name: "天然老熟丝瓜络清洁刷", spec: "无漂白 2 个装", price: 3 },
+      { id: "puhan-oil", name: "古法物理压榨小榨菜籽油", spec: "500ml 玻璃瓶", price: 12 },
+      { id: "puhan-sauce", name: "农家柴火自制水豆豉酱", spec: "260g 罐装", price: 6 },
     ],
     _paymentKey: "",
     _pointId: "",
   },
   {
-    id: "stall-seed",
-    boothId: "A03",
-    name: "老种子交换驿站",
-    node: "安徽·南塘兴农合作社",
-    distance: "跨越 1,960 公里来到大理",
-    distanceKm: 1960,
-    originAngle: 24,
-    originLabel: "安徽南塘 · 1,960km",
+    id: "stall-mumu",
+    boothId: "A02",
+    name: "穆亩 MUMU 农场",
+    node: "宁夏·沙漠生态农社",
+    distance: "跨越 1,680 公里来到大理",
+    distanceKm: 1680,
+    originAngle: -16,
+    originLabel: "宁夏银川 · 1,680km",
     category: "生态农产",
-    icon: "🌱",
-    x: 78.0,
-    y: 29.0,
-    heat: 9,
-    daysAgo: 2,
-    ownerName: "晓芸",
-    did: "@nantang.xjdao.net",
-    story: "守护农家自留老品种番茄、紫糯玉米与丝瓜种，不卖工业杂交种，欢迎以种换种或用乡土故事领春播种子。",
-    aiPitch: "乡建老友必打卡！一粒老种子就是一段活着的乡村记忆，欢迎来苍山脚下 A03 驿站交换种子。",
+    icon: "🌽",
+    x: 39.0,
+    y: 27.0,
+    heat: 12,
+    daysAgo: 0,
+    ownerName: "穆亩伙伴",
+    did: "@mumu.xjdao.net",
+    story: "从黄沙土地长出的甜糯粮食！白帆布摊棚下摆满现蒸真空鲜食玉米与沙漠日晒石磨面粉，欢迎趁热尝鲜。",
+    aiPitch: "逛集必吃的现蒸甜糯玉米，日照充足、不催熟，面粉也支持填地址后稻米下单直寄回家。",
     goods: [
-      { id: "seed-tomato", name: "农家自留老品种番茄种", spec: "春播 1 份", price: 2 },
-      { id: "seed-corn", name: "南塘紫糯玉米老种子", spec: "春播 1 份", price: 2 },
-      { id: "seed-pack", name: "四季老品种风物种子盲袋", spec: "3 种组合", price: 5 },
+      { id: "mumu-corn", name: "真空鲜食沙漠甜糯玉米", spec: "现蒸/真空 2 棒", price: 5 },
+      { id: "mumu-flour", name: "沙漠日晒石磨全麦面粉", spec: "1kg 袋装", price: 9 },
     ],
     _paymentKey: "",
     _pointId: "",
@@ -121,17 +120,96 @@ const DEFAULT_STALLS = [
     originLabel: "普洱景迈 · 520km",
     category: "美食饮品",
     icon: "🍵",
-    x: 49.0,
-    y: 31.0,
+    x: 63.0,
+    y: 28.0,
     heat: 11,
     daysAgo: 1,
     ownerName: "岩温",
     did: "@jingmai.xjdao.net",
     story: "林下生态共生的古树普洱与炭火陶罐烤茶，现场免费试饮一杯热茶，以茶会友、以米连心。",
-    aiPitch: "位于田野中央 B02 点位！炭火烤茶香气四溢，摊主非常乐意分享景迈山林茶共生的护林故事。",
+    aiPitch: "位于田野北畔 B02 点位！炭火烤茶香气四溢，摊主非常乐意分享景迈山林茶共生的护林故事。",
     goods: [
       { id: "tea-pot", name: "现场炭火陶罐烤茶", spec: "现煮 1 壶", price: 4 },
       { id: "tea-leaf", name: "景迈山林下古树普洱散茶", spec: "50g 试饮装", price: 12 },
+    ],
+    _paymentKey: "",
+    _pointId: "",
+  },
+  {
+    id: "stall-seed",
+    boothId: "A03",
+    name: "老种子交换驿站",
+    node: "安徽·南塘兴农合作社",
+    distance: "跨越 1,960 公里来到大理",
+    distanceKm: 1960,
+    originAngle: 24,
+    originLabel: "安徽南塘 · 1,960km",
+    category: "生态农产",
+    icon: "🌱",
+    x: 84.0,
+    y: 33.0,
+    heat: 9,
+    daysAgo: 2,
+    ownerName: "晓芸",
+    did: "@nantang.xjdao.net",
+    story: "守护农家自留老品种番茄、紫糯玉米与丝瓜种，不卖工业杂交种，欢迎以种换种或用乡土故事领春播种子。",
+    aiPitch: "乡建老友必打卡！一粒老种子就是一段活着的乡村记忆，欢迎来 A03 驿站交换种子。",
+    goods: [
+      { id: "seed-tomato", name: "农家自留老品种番茄种", spec: "春播 1 份", price: 2 },
+      { id: "seed-corn", name: "南塘紫糯玉米老种子", spec: "春播 1 份", price: 2 },
+      { id: "seed-pack", name: "四季老品种风物种子盲袋", spec: "3 种组合", price: 5 },
+    ],
+    _paymentKey: "",
+    _pointId: "",
+  },
+  {
+    id: "stall-sugar",
+    boothId: "B01",
+    name: "喜洲古法红糖铺",
+    node: "大理·喜洲蔗农互助社",
+    distance: "本地节点 · 距离 16 公里",
+    distanceKm: 16,
+    originAngle: -92,
+    originLabel: "大理喜洲 · 16km",
+    category: "美食饮品",
+    icon: "🍯",
+    x: 24.0,
+    y: 52.0,
+    heat: 10,
+    daysAgo: 1,
+    ownerName: "杨阿叔",
+    did: "@xizhou.xjdao.net",
+    story: "喜洲坝子生态甘蔗连锅慢熬十八道火候切块的老红糖，甘醇带蔗香，摊头还有现熬的玫瑰姜糖水。",
+    aiPitch: "B01 展位飘着现熬红糖香，冬天揣一块古法老姜红糖块回去煮水特别暖身。",
+    goods: [
+      { id: "sugar-block", name: "古法连锅老姜红糖块", spec: "300g 牛皮纸包", price: 6 },
+      { id: "sugar-cup", name: "现熬大理玫瑰红糖姜茶", spec: "热饮 1 杯", price: 3 },
+    ],
+    _paymentKey: "",
+    _pointId: "",
+  },
+  {
+    id: "stall-rice-hub",
+    boothId: "B03",
+    name: "乡建稻米兑换驿站",
+    node: "大理·乡建 DAO 联合摊",
+    distance: "市集中心 · 核心服务摊",
+    distanceKm: 1,
+    originAngle: 12,
+    originLabel: "乡建 DAO 驿站",
+    category: "手作器物",
+    icon: "🌾",
+    x: 49.0,
+    y: 49.0,
+    heat: 13,
+    daysAgo: 0,
+    ownerName: "小满",
+    did: "@xjdao.net",
+    story: "市集中央的「稻米兑换」示范总台：新朋友可以在这里了解稻米积分怎么花、如何把赶集互助带回各自社区。",
+    aiPitch: "就在市集十字街心 B03！有稻米支付问题、换物指南或想领《苍洱赶集风物志》都可以先逛这里。",
+    goods: [
+      { id: "hub-kit", name: "稻米兑换手工丝瓜络礼袋", spec: "环保棉麻 1 套", price: 4 },
+      { id: "hub-zine", name: "《苍洱赶集风物志》特刊", spec: "手工线装 1 册", price: 8 },
     ],
     _paymentKey: "",
     _pointId: "",
@@ -147,7 +225,7 @@ const DEFAULT_STALLS = [
     originLabel: "大理银桥 · 8km",
     category: "生态农产",
     icon: "🍄",
-    x: 72.0,
+    x: 74.0,
     y: 51.0,
     heat: 9,
     daysAgo: 3,
@@ -173,14 +251,14 @@ const DEFAULT_STALLS = [
     originLabel: "大理周城 · 18km",
     category: "手作器物",
     icon: "🧵",
-    x: 36.0,
-    y: 66.0,
+    x: 19.0,
+    y: 72.0,
     heat: 7,
     daysAgo: 5,
     ownerName: "阿月",
     did: "@zhoucheng.xjdao.net",
     story: "纯植物板蓝根自然发酵染缸，白族阿姐与驻村青年共创，每一块方巾与布袋都留着大理阳光与风的纹路。",
-    aiPitch: "想带一件有苍洱风物温度的手作伴手礼？来茶马古道旁 C01 工坊摸摸天然植物染粗布的肌理。",
+    aiPitch: "想带一件有苍洱风物温度的手作伴手礼？来 C01 工坊摸摸天然植物染粗布的肌理。",
     goods: [
       { id: "dye-scarf", name: "板蓝根植物染纯棉方巾", spec: "手工扎染 1 条", price: 15 },
       { id: "dye-pouch", name: "周城蓝染粗布随身束口袋", spec: "1 只", price: 9 },
@@ -199,7 +277,7 @@ const DEFAULT_STALLS = [
     originLabel: "保山高黎贡 · 210km",
     category: "美食饮品",
     icon: "☕",
-    x: 61.0,
+    x: 48.0,
     y: 71.0,
     heat: 10,
     daysAgo: 1,
@@ -214,16 +292,46 @@ const DEFAULT_STALLS = [
     _paymentKey: "",
     _pointId: "",
   },
+  {
+    id: "stall-pottery",
+    boothId: "C02",
+    name: "瓦猫柴烧土陶坊",
+    node: "大理·鹤庆手作陶社",
+    distance: "跨越 68 公里来到大理",
+    distanceKm: 68,
+    originAngle: 68,
+    originLabel: "大理鹤庆 · 68km",
+    category: "手作器物",
+    icon: "🏺",
+    x: 78.0,
+    y: 70.0,
+    heat: 8,
+    daysAgo: 2,
+    ownerName: "段师傅",
+    did: "@heqing.xjdao.net",
+    story: "松木柴窑七天慢烧而成的本地红泥土陶，每一只张大嘴巴守屋纳福的小瓦猫与茶杯都有独一无二的火痕。",
+    aiPitch: "C02 洱海边的人气手作摊！段师傅带来的迷你小瓦猫很适合带回家镇宅，也支持填地址直寄。",
+    goods: [
+      { id: "pottery-cup", name: "松木柴烧粗陶主人茶杯", spec: "手工拉坯 1 只", price: 14 },
+      { id: "pottery-wamao", name: "迷你手工守屋小瓦猫", spec: "红泥柴烧 1 尊", price: 11 },
+    ],
+    _paymentKey: "",
+    _pointId: "",
+  },
 ];
 
-// 默认摊位风物插画（摊主入驻时可上传实拍照片替换）
+// 真实摊位现场照片与插画配置（摊主入驻时也可上传实拍图替换）
 const DEFAULT_PHOTOS = {
-  "stall-puhan": "/art/puhan-wheat.jpg",
-  "stall-seed": "/art/heirloom-seed.jpg",
+  "stall-puhan": "/art/real-bangbang-stall.jpg",
+  "stall-mumu": "/art/real-mumu-corn.jpg",
   "stall-tea": "/art/ancient-tea.jpg",
+  "stall-seed": "/art/heirloom-seed.jpg",
+  "stall-sugar": "/art/real-sugar-stall.jpg",
+  "stall-rice-hub": "/art/real-rice-sign.jpg",
   "stall-mushroom": "/art/mushroom.webp",
   "stall-dye": "/art/indigo-dye.jpg",
   "stall-coffee": "/art/highland-coffee.jpg",
+  "stall-pottery": "/art/real-pottery-stall.jpg",
 };
 DEFAULT_STALLS.forEach((s) => {
   s.photo = DEFAULT_PHOTOS[s.id] || "";
@@ -258,11 +366,11 @@ const DEFAULT_TASKS = [
   {
     id: "task-puhan-sign",
     stallId: "stall-puhan",
-    stallName: "蒲韩风物小摊",
+    stallName: "帮帮乡味生活馆",
     stallIcon: "🌾",
-    title: "帮石磨面粉袋手写 3 张毛笔风物价签",
+    title: "帮忙把手工丝瓜络与菜籽油价签挂到帆布棚上",
     reward: 4,
-    perk: "赠合作社手工全麦锅巴一小袋",
+    perk: "赠生态丝瓜络随身清洁块一块",
     tag: "手艺互助",
     status: "open",
     acceptedBy: null,
@@ -371,6 +479,7 @@ function createInitialStore() {
       },
     ],
     posts: [],
+    orderRecords: [],
     orders: new Map(), // riceOrderId -> { stallId, externalOrderId, amount, paymentKey, pointId, fulfilledTxId, createdAt }
     fulfilledTxIds: new Set(),
     hardwarePulses: new Map(), // stallId -> { lit: boolean, lastLitAt: number, count: number }
@@ -382,7 +491,7 @@ const globalStore = globalThis.__XIANGJI_STORE__ || createInitialStore();
 globalThis.__XIANGJI_STORE__ = globalStore;
 
 // 可选 Upstash Redis / Vercel KV REST 同步（配置环境变量后跨 Serverless 实例持久互通，零 npm 依赖）
-const REDIS_STATE_KEY = "xiangji:v2:state";
+const REDIS_STATE_KEY = "xiangji:v3:state";
 const dirtyPulseIds = new Set();
 
 export function getRedisConfig() {
@@ -445,6 +554,7 @@ export async function ensureHydrated() {
       if (Array.isArray(parsed.flows)) globalStore.flows = parsed.flows;
       if (Array.isArray(parsed.broadcasts)) globalStore.broadcasts = parsed.broadcasts;
       if (Array.isArray(parsed.posts)) globalStore.posts = parsed.posts;
+      if (Array.isArray(parsed.orderRecords)) globalStore.orderRecords = parsed.orderRecords;
       if (Array.isArray(parsed.fulfilledTxIds)) {
         globalStore.fulfilledTxIds = new Set(parsed.fulfilledTxIds);
       }
@@ -471,6 +581,7 @@ export async function persistStore() {
     flows: globalStore.flows.slice(0, 60),
     broadcasts: globalStore.broadcasts.slice(0, 20),
     posts: globalStore.posts.slice(0, 30),
+    orderRecords: (globalStore.orderRecords || []).slice(0, 80),
     fulfilledTxIds: [...globalStore.fulfilledTxIds].slice(-200),
     hardwarePulses: Object.fromEntries(globalStore.hardwarePulses.entries()),
     updatedAt: globalStore.updatedAt,
@@ -516,6 +627,7 @@ export function getPublicState() {
     flows: globalStore.flows.slice(0, 25),
     broadcasts: globalStore.broadcasts.slice(0, 10),
     posts: globalStore.posts.slice(0, 20),
+    orders: (globalStore.orderRecords || []).slice(0, 40),
     pulses,
     serverNow: Date.now(),
     updatedAt: globalStore.updatedAt,
@@ -794,6 +906,38 @@ export function addCommunityPost(input) {
   globalStore.posts.unshift(post);
   globalStore.posts = globalStore.posts.slice(0, 30);
   return post;
+}
+
+export function addOrderRecord(input) {
+  if (!Array.isArray(globalStore.orderRecords)) {
+    globalStore.orderRecords = [];
+  }
+  const txId = input.txId ? String(input.txId).trim() : null;
+  if (txId) {
+    const existing = globalStore.orderRecords.find((o) => o.txId && o.txId === txId);
+    if (existing) return existing;
+  }
+  const stall = input.stallId ? findRawStall(String(input.stallId)) : null;
+  const order = {
+    id: String(input.id || `ord-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`),
+    stallId: String(input.stallId || ""),
+    stallName: String(input.stallName || stall?.name || "市集摊位").slice(0, 36),
+    boothId: String(input.boothId || stall?.boothId || ""),
+    orderSummary: String(input.orderSummary || "").trim().slice(0, 90),
+    totalRice: Math.max(1, Math.round(Number(input.totalRice) || 1)),
+    recipient: String(input.recipient || "").trim().slice(0, 32),
+    phone: String(input.phone || "").trim().slice(0, 24),
+    address: String(input.address || "").trim().slice(0, 140),
+    note: String(input.note || "").trim().slice(0, 80),
+    actor: String(input.actor || "赶集伙伴").trim().slice(0, 24),
+    txId,
+    status: String(input.status || "confirmed"),
+    walletMode: String(input.walletMode || "demo"),
+    createdAt: Number(input.createdAt) || Date.now(),
+  };
+  globalStore.orderRecords.unshift(order);
+  globalStore.orderRecords = globalStore.orderRecords.slice(0, 80);
+  return order;
 }
 
 export function readCookie(req, name) {

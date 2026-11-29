@@ -15,6 +15,9 @@ export default async function handler(req, res) {
     const stallId = String(body.stallId || "stall-puhan").trim();
     const amount = String(body.amount || "1").trim();
     const actor = String(body.userName || "赶集伙伴").trim().slice(0, 24);
+    const recipient = String(body.recipient || "").trim().slice(0, 32);
+    const phone = String(body.phone || "").trim().slice(0, 24);
+    const address = String(body.address || "").trim().slice(0, 140);
     const orderSummary = String(body.orderSummary || "").trim().slice(0, 80);
     const orderNote = String(body.orderNote || "").trim().slice(0, 80);
 
@@ -78,6 +81,9 @@ export default async function handler(req, res) {
       externalOrderId,
       amount,
       actor,
+      recipient,
+      phone,
+      address,
       orderSummary,
       orderNote,
       paymentKey: activePaymentKey,
@@ -93,6 +99,9 @@ export default async function handler(req, res) {
       externalOrderId,
       amount,
       actor,
+      recipient,
+      phone,
+      address,
       orderSummary,
       orderNote,
       paymentKey: activePaymentKey,

@@ -153,6 +153,10 @@
         <path d="M6 8h12l1 12H5L6 8Z" />
         <path d="M9 8V6a3 3 0 0 1 6 0v2" />
       </symbol>
+      <symbol id="ico-receipt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" />
+        <path d="M9 8h6M9 12h6M9 16h4" />
+      </symbol>
     </defs>
   </svg>
 
@@ -213,6 +217,11 @@
             <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-hands"></use></svg>
             <span class="menu-item-label">互助任务</span>
             <span class="menu-item-meta tabular" id="openTaskCount">0</span>
+          </button>
+          <button type="button" class="square-menu-item" id="openOrdersBtn">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-receipt"></use></svg>
+            <span class="menu-item-label">我的订单</span>
+            <span class="menu-item-meta tabular" id="orderCount">0</span>
           </button>
           <button type="button" class="square-menu-item" id="openFavsBtn">
             <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-star"></use></svg>
@@ -487,6 +496,20 @@
       <button type="button" id="toggleFavMapFilterBtn">只在地图显示收藏</button>
     </div>
     <div class="divided-list" id="favoritesListContainer"></div>
+  </dialog>
+
+  <!-- 8. 我的订单对话框 -->
+  <dialog class="modal-dialog" id="ordersDialog" closedby="any" aria-labelledby="ordersDialogTitle">
+    <div class="dialog-head">
+      <div>
+        <h1 id="ordersDialogTitle">我的订单</h1>
+        <p class="dialog-sub">记录你在《乡集》选品下单的风物清单与收货联系方式</p>
+      </div>
+      <button type="button" class="icon-close-btn" data-close="ordersDialog" aria-label="关闭订单列表" autofocus>
+        <svg class="ico" aria-hidden="true"><use href="#ico-close"></use></svg>
+      </button>
+    </div>
+    <div class="divided-list" id="ordersListContainer"></div>
   </dialog>
 
   <script type="module" src="/js/app.js"></script>

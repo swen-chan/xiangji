@@ -1,4 +1,5 @@
 import {
+  addOrderRecord,
   ensureHydrated,
   findRawStall,
   getOrder,
@@ -86,6 +87,7 @@ export default async function handler(req, res) {
     const verified =
       idOk && attemptOk && amountOk && pointOk && payeeOk && payment.status === "succeeded" && txOk;
 
+    let createdOrder = null;
     if (verified && stallId) {
       lightStallRecord(
         stallId,
@@ -97,6 +99,21 @@ export default async function handler(req, res) {
           orderNote: matchedCtx?.orderNote || "",
         }
       );
+      createdOrder = addOrderRecord({
+        stallId,
+        stallName: stall?.name || stallId,
+        boothId: stall?.boothId || "",
+        orderSummary: matchedCtx?.orderSummary || `${stall?.name || "风物"} 支持订单`,
+        totalRice: Number(payment.amount) || 1,
+        recipient: matchedCtx?.recipient || "",
+        phone: matchedCtx?.phone || "",
+        address: matchedCtx?.address || "",
+        note: matchedCtx?.orderNote || "",
+        actor: matchedCtx?.actor || "xjdao 赶集伙伴",
+        txId: payment.transaction_id,
+        status: "paid",
+        walletMode: matchedCtx?.walletMode || (stall?._paymentKey ? "vendor_direct" : "env_fallback"),
+      });
       await persistStore();
     }
 
@@ -111,6 +128,9 @@ export default async function handler(req, res) {
       amount: String(payment.amount || "1"),
       wallet_mode: matchedCtx?.walletMode || (stall?._paymentKey ? "vendor_direct" : "env_fallback"),
     });
+    if (createdOrder?.id) {
+      params.set("order_id", createdOrder.id);
+    }
     if (matchedCtx?.orderSummary) {
       params.set("order_summary", matchedCtx.orderSummary);
     }

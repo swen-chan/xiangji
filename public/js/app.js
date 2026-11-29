@@ -14,6 +14,11 @@ const state = {
   stalls: [],
   tasks: [],
   flows: [],
+  orders: JSON.parse(localStorage.getItem("xiangji_orders") || "[]"),
+  shippingInfo: JSON.parse(
+    localStorage.getItem("xiangji_shipping_info") ||
+      '{"recipient":"","phone":"","address":""}'
+  ),
   pulses: {},
   favorites: new Set(
     JSON.parse(localStorage.getItem("xiangji_favs") || localStorage.getItem("xjz_favs") || "[]")
@@ -325,6 +330,9 @@ function renderAll() {
   const favCountEl = document.getElementById("favCount");
   if (favCountEl) favCountEl.textContent = String(state.favorites.size);
 
+  const orderCountEl = document.getElementById("orderCount");
+  if (orderCountEl) orderCountEl.textContent = String((state.orders || []).length);
+
   const favBanner = document.getElementById("favFilterBanner");
   if (favBanner) {
     if (state.onlyFavs && state.favorites.size === 0) {
@@ -416,13 +424,67 @@ function openStallDetail(stallId) {
           )
           .join("")}
       </div>
-      <div class="order-checkout-bar">
-        <input type="text" class="order-note-input" id="orderNoteInput" maxlength="80" placeholder="备注需求（选填：如现取 / 邮寄地址 / 少糖等）" />
-        <button type="button" class="gold" id="placeOrderBtn">
+      <form class="order-checkout-bar" id="stallOrderForm" novalidate>
+        <div class="shipping-grid">
+          <div class="shipping-field">
+            <label for="orderRecipientInput">收件人 *</label>
+            <input
+              type="text"
+              id="orderRecipientInput"
+              name="recipient"
+              autocomplete="name"
+              required
+              maxlength="32"
+              placeholder="收件人或自提人姓名"
+              aria-invalid="false"
+              data-error="orderRecipientError"
+            />
+            <div id="orderRecipientError" class="field-error-msg">请填写收件人或自提人姓名</div>
+          </div>
+          <div class="shipping-field">
+            <label for="orderPhoneInput">联系电话 *</label>
+            <input
+              type="tel"
+              id="orderPhoneInput"
+              name="phone"
+              inputmode="tel"
+              autocomplete="tel"
+              required
+              maxlength="24"
+              placeholder="手机或微信号"
+              aria-invalid="false"
+              data-error="orderPhoneError"
+            />
+            <div id="orderPhoneError" class="field-error-msg">请填写联系电话，方便摊主沟通自提或发货</div>
+          </div>
+        </div>
+
+        <div class="shipping-field">
+          <div class="field-head-row">
+            <label for="orderAddressInput">收件地址 *</label>
+            <button type="button" class="text-link-btn" id="fillSelfPickupBtn">市集现场自提</button>
+          </div>
+          <textarea
+            id="orderAddressInput"
+            name="address"
+            rows="2"
+            autocomplete="street-address"
+            required
+            maxlength="140"
+            placeholder="省市区街道及门牌号；现场取货可点右上「市集现场自提」"
+            aria-invalid="false"
+            data-error="orderAddressError"
+          ></textarea>
+          <div id="orderAddressError" class="field-error-msg">请填写收件地址，或点击「市集现场自提」</div>
+        </div>
+
+        <input type="text" class="order-note-input" id="orderNoteInput" maxlength="80" placeholder="订单备注（选填：如现烤/少糖/期望发货时间）" />
+
+        <button type="submit" class="gold" id="placeOrderBtn">
           ${ico("wheat", "ico-sm")}
           <span id="placeOrderBtnText">立即用稻米下单</span>
         </button>
-      </div>
+      </form>
     </section>
   `;
 
@@ -556,8 +618,53 @@ function openStallDetail(stallId) {
 
   document.getElementById("closeDetailBtn").onclick = () => closeDialog("detailDialog");
 
+  const orderForm = document.getElementById("stallOrderForm");
+  const recipientEl = document.getElementById("orderRecipientInput");
+  const phoneEl = document.getElementById("orderPhoneInput");
+  const addressEl = document.getElementById("orderAddressInput");
   const orderButton = document.getElementById("placeOrderBtn");
-  orderButton.onclick = async () => {
+
+  // 回填上次收件信息
+  if (recipientEl) recipientEl.value = state.shippingInfo?.recipient || "";
+  if (phoneEl) phoneEl.value = state.shippingInfo?.phone || "";
+  if (addressEl) addressEl.value = state.shippingInfo?.address || "";
+
+  const dirtyShipFields = new Set();
+  const syncShippingField = (el, force = false) => {
+    if (!el) return true;
+    const valid = el.value.trim().length > 0 && el.checkValidity();
+    const shouldShowError = !valid && (force || dirtyShipFields.has(el.id));
+    el.setAttribute("aria-invalid", shouldShowError ? "true" : "false");
+    el.classList.toggle("user-invalid-fallback", shouldShowError);
+    const errId = el.dataset.error;
+    if (errId) {
+      if (shouldShowError) el.setAttribute("aria-describedby", errId);
+      else el.removeAttribute("aria-describedby");
+    }
+    return valid;
+  };
+
+  [recipientEl, phoneEl, addressEl].forEach((el) => {
+    if (!el) return;
+    el.addEventListener("blur", () => {
+      dirtyShipFields.add(el.id);
+      syncShippingField(el, true);
+    });
+    el.addEventListener("input", () => {
+      if (dirtyShipFields.has(el.id)) syncShippingField(el, true);
+    });
+  });
+
+  document.getElementById("fillSelfPickupBtn")?.addEventListener("click", () => {
+    if (!addressEl) return;
+    addressEl.value = `大理苍洱《乡集》${s.boothId || ""} ${s.name} 摊前自提`;
+    dirtyShipFields.add(addressEl.id);
+    syncShippingField(addressEl, true);
+    addressEl.focus();
+  });
+
+  orderForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
     if (pendingRice.has(s.id)) return;
     const pickedItems = goods
       .map((g) => ({
@@ -571,18 +678,39 @@ function openStallDetail(stallId) {
       showToast("请先选择要下单的风物");
       return;
     }
+
+    const shipEls = [recipientEl, phoneEl, addressEl];
+    let firstInvalid = null;
+    shipEls.forEach((el) => {
+      dirtyShipFields.add(el.id);
+      const ok = syncShippingField(el, true);
+      if (!ok && !firstInvalid) firstInvalid = el;
+    });
+    if (firstInvalid) {
+      firstInvalid.focus();
+      showToast("请先填写收件人、联系电话与收件地址");
+      return;
+    }
+
+    const recipient = recipientEl.value.trim();
+    const phone = phoneEl.value.trim();
+    const address = addressEl.value.trim();
     const orderNote = document.getElementById("orderNoteInput")?.value.trim() || "";
+
+    state.shippingInfo = { recipient, phone, address };
+    localStorage.setItem("xiangji_shipping_info", JSON.stringify(state.shippingInfo));
+
     pendingRice.add(s.id);
     orderButton.disabled = true;
     try {
-      await checkoutStallOrder(s.id, pickedItems, orderNote);
+      await checkoutStallOrder(s.id, pickedItems, { recipient, phone, address, orderNote });
     } finally {
       pendingRice.delete(s.id);
       if (state.selectedStallId === s.id) {
         updateOrderSummary();
       }
     }
-  };
+  });
 
   document.getElementById("likeStallBtn").onclick = async () => {
     await likeStall(s.id);
@@ -630,10 +758,23 @@ async function likeStall(stallId) {
   }
 }
 
+function saveLocalOrder(order) {
+  if (!order) return;
+  const list = [order, ...(state.orders || []).filter((o) => o.id !== order.id)].slice(0, 40);
+  state.orders = list;
+  localStorage.setItem("xiangji_orders", JSON.stringify(list));
+  renderAll();
+}
+
 // 摊位直接用稻米下单（支持直连 xjdao.net 收银台 或 演示下单）
-async function checkoutStallOrder(stallId, items, orderNote = "") {
+async function checkoutStallOrder(stallId, items, shipping = {}) {
   const stall = state.stalls.find((s) => s.id === stallId);
   if (!stall) return;
+
+  const recipient = String(shipping.recipient || "").trim();
+  const phone = String(shipping.phone || "").trim();
+  const address = String(shipping.address || "").trim();
+  const orderNote = String(shipping.orderNote || "").trim();
 
   const totalRice = items.reduce((sum, it) => sum + it.qty * (Number(it.price) || 1), 0);
   const orderSummary = items
@@ -649,10 +790,14 @@ async function checkoutStallOrder(stallId, items, orderNote = "") {
       action: "create_order",
       stallId,
       items: items.map((it) => ({ itemId: it.itemId, qty: it.qty })),
+      recipient,
+      phone,
+      address,
       orderNote,
       userName: getActorName(),
     });
     if (data?.ok) {
+      if (data.order) saveLocalOrder(data.order);
       const hadRice = state.riceBag >= totalRice;
       if (hadRice) {
         state.riceBag = Math.max(0, state.riceBag - totalRice);
@@ -664,12 +809,12 @@ async function checkoutStallOrder(stallId, items, orderNote = "") {
         label: `下单 ${totalRice} 稻米`,
       });
       renderFieldLamps();
-      showToast(`已下单「${orderSummary}」（${totalRice} 稻米）`);
+      showToast(`已下单「${orderSummary}」（${totalRice} 稻米），已存入「我的订单」`);
     }
     return;
   }
 
-  showToast("正在连接 xjdao.net 创建风物订单…");
+  showToast("正在连接 xjdao.net 创建风物收款订单…");
   try {
     const resp = await fetch("/api/payment-create", {
       method: "POST",
@@ -677,6 +822,9 @@ async function checkoutStallOrder(stallId, items, orderNote = "") {
       body: JSON.stringify({
         stallId,
         amount: String(totalRice),
+        recipient,
+        phone,
+        address,
         orderSummary,
         orderNote,
         userName: getActorName(),
@@ -691,6 +839,62 @@ async function checkoutStallOrder(stallId, items, orderNote = "") {
   } catch {
     showToast("连接 xjdao.net 超时，请稍后重试");
   }
+}
+
+function openOrdersModal() {
+  renderOrdersModalContent();
+  openDialog("ordersDialog");
+}
+
+function renderOrdersModalContent() {
+  const listEl = document.getElementById("ordersListContainer");
+  if (!listEl) return;
+  const orders = state.orders || [];
+  if (!orders.length) {
+    listEl.innerHTML = `<div class="meta" style="padding:18px 0;">暂无订单记录。点击地图任意摊位，挑选风物并填写收货信息即可直接下单。</div>`;
+    return;
+  }
+
+  listEl.innerHTML = orders
+    .map((o) => {
+      const dt = o.createdAt
+        ? new Date(o.createdAt).toLocaleString("zh-CN", {
+            month: "numeric",
+            day: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          })
+        : "";
+      const statusLabel = o.status === "paid" ? "已付稻米" : "已确认订单";
+      return `
+        <div class="order-record-row">
+          <div class="order-record-top">
+            <span class="order-record-title">${escapeHtml(o.stallName || "市集摊位")} · ${escapeHtml(o.orderSummary || "风物选购")}</span>
+            <span class="order-record-rice">${Number(o.totalRice) || 1} 稻米</span>
+          </div>
+          <div class="order-record-ship">
+            收件人：${escapeHtml(o.recipient || "-")} · 电话：${escapeHtml(o.phone || "-")} · 地址：${escapeHtml(o.address || "-")}${o.note ? ` · 备注：${escapeHtml(o.note)}` : ""}
+          </div>
+          <div class="order-record-foot">
+            <span class="meta">${escapeHtml(statusLabel)}${dt ? ` · ${escapeHtml(dt)}` : ""}</span>
+            ${
+              o.stallId
+                ? `<button type="button" class="text-link-btn order-visit-btn" data-stall-id="${escapeHtml(o.stallId)}">回看摊位 →</button>`
+                : ""
+            }
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  listEl.querySelectorAll(".order-visit-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const targetId = btn.dataset.stallId;
+      await closeDialog("ordersDialog");
+      openStallDetail(targetId);
+    });
+  });
 }
 
 function openFavoritesModal() {
@@ -1326,6 +1530,15 @@ function applyServerSnapshot(data, isInitial = false) {
   if (Array.isArray(data.stalls)) state.stalls = data.stalls;
   if (Array.isArray(data.tasks)) state.tasks = data.tasks;
   if (Array.isArray(data.flows)) state.flows = data.flows;
+  if (Array.isArray(data.orders)) {
+    const serverIds = new Set(data.orders.map((o) => o.id));
+    const localOnly = (state.orders || []).filter((o) => !serverIds.has(o.id));
+    const merged = [...data.orders, ...localOnly]
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+      .slice(0, 40);
+    state.orders = merged;
+    localStorage.setItem("xiangji_orders", JSON.stringify(merged));
+  }
   if (data.pulses) state.pulses = data.pulses;
 
   if (Array.isArray(data.broadcasts) && data.broadcasts.length) {
@@ -1543,6 +1756,11 @@ function bindGlobalUI() {
   };
   document.getElementById("submitNewTaskBtn").onclick = handleCreateTask;
 
+  document.getElementById("openOrdersBtn").onclick = () => {
+    hideMenuPopover();
+    openOrdersModal();
+  };
+
   document.getElementById("openFavsBtn").onclick = () => {
     hideMenuPopover();
     openFavoritesModal();
@@ -1708,7 +1926,7 @@ async function init() {
         walletMode === "vendor_direct" ? "稻米已直达摊主钱包" : "核验通过";
       const orderDesc = orderSummary ? `「${orderSummary}」已下单` : `已支持「${s?.name || litStall}」`;
       showToast(
-        `${orderDesc}（${destMsg}${txId ? ` · 交易号 ${txId.slice(0, 8)}…` : ""}）`
+        `${orderDesc}（${destMsg}${txId ? ` · 交易号 ${txId.slice(0, 8)}…` : ""}），可在「我的订单」查看`
       );
     }, 350);
     window.history.replaceState({}, "", "/");

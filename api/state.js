@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   acceptTask,
   addCommunityPost,
+  addOrderRecord,
   addStall,
   addTask,
   bindStallWallet,
@@ -169,6 +170,13 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: "请至少选择 1 件摊位风物" });
       }
 
+      const recipient = String(body.recipient || "").trim().slice(0, 32);
+      const phone = String(body.phone || "").trim().slice(0, 24);
+      const address = String(body.address || "").trim().slice(0, 140);
+      if (!recipient || !phone || !address) {
+        return res.status(400).json({ error: "请填写收件人、联系电话与收件地址" });
+      }
+
       const orderSummary = normalized
         .map((it) => `${it.name}${it.qty > 1 ? ` ×${it.qty}` : ""}`)
         .join("、")
@@ -178,14 +186,28 @@ export default async function handler(req, res) {
       const { stall } = lightStallRecord(
         stallId,
         totalRice,
-        body.userName || "赶集伙伴",
+        body.userName || recipient || "赶集伙伴",
         null,
         { orderSummary, orderNote }
       );
+      const order = addOrderRecord({
+        stallId,
+        stallName: rawStall.name,
+        boothId: rawStall.boothId || "",
+        orderSummary,
+        totalRice,
+        recipient,
+        phone,
+        address,
+        note: orderNote,
+        actor: body.userName || recipient || "赶集伙伴",
+        status: "confirmed",
+        walletMode: "demo",
+      });
       await persistStore();
       return res.status(200).json({
         ok: true,
-        order: { totalRice, orderSummary, orderNote, items: normalized },
+        order: { ...order, items: normalized },
         stall: sanitizeStall(stall),
         state: getPublicState(),
       });

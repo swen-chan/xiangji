@@ -5,18 +5,18 @@
 import { ico, resolveStallIconName } from "./icons.js";
 
 export const DEFAULT_BOOTH_SLOTS = [
-  { boothId: "A01", x: 24.0, y: 40.0 },
-  { boothId: "A02", x: 36.0, y: 25.0 },
-  { boothId: "A03", x: 78.0, y: 29.0 },
-  { boothId: "A04", x: 86.0, y: 42.0 },
-  { boothId: "B01", x: 15.0, y: 55.0 },
-  { boothId: "B02", x: 49.0, y: 31.0 },
-  { boothId: "B03", x: 56.0, y: 48.0 },
-  { boothId: "B04", x: 72.0, y: 51.0 },
-  { boothId: "C01", x: 36.0, y: 66.0 },
-  { boothId: "C02", x: 21.0, y: 71.0 },
-  { boothId: "C03", x: 61.0, y: 71.0 },
-  { boothId: "C04", x: 83.0, y: 66.0 },
+  { boothId: "A01", x: 16.0, y: 31.0 },
+  { boothId: "A02", x: 39.0, y: 27.0 },
+  { boothId: "B02", x: 63.0, y: 28.0 },
+  { boothId: "A03", x: 84.0, y: 33.0 },
+  { boothId: "B01", x: 24.0, y: 52.0 },
+  { boothId: "B03", x: 49.0, y: 49.0 },
+  { boothId: "B04", x: 74.0, y: 51.0 },
+  { boothId: "A04", x: 88.0, y: 49.0 },
+  { boothId: "C01", x: 19.0, y: 72.0 },
+  { boothId: "C03", x: 48.0, y: 71.0 },
+  { boothId: "C02", x: 78.0, y: 70.0 },
+  { boothId: "C04", x: 64.0, y: 73.0 },
 ];
 
 function lerp(a, b, t) {
@@ -223,7 +223,10 @@ export class CangErMapRenderer {
         s.walletMode === "vendor_direct" ? "block" : "none";
       el.querySelector(".stall-name-txt").textContent = s.name;
       const subEl = el.querySelector(".stall-sub-txt");
-      if (subEl) subEl.textContent = "";
+      if (subEl) {
+        const nodeParts = String(s.node || "").split("·");
+        subEl.textContent = (nodeParts[1] || nodeParts[0] || "").trim();
+      }
 
       const pos = this.getStallScreenPos(s);
       el.style.left = `${pos.x.toFixed(1)}px`;
@@ -499,7 +502,70 @@ export class CangErMapRenderer {
       ctx.fill();
     });
 
-    // 3. 茶马古道与苍山溪径（横贯田野的蜿蜒石径 + 南北漫行小径）
+    // 2.5 大理坝子梯田田野与等高线村落聚落（充盈田野留白）
+    const fields = [
+      { cx: 0.14, cy: 0.41, rx: w * 0.16, ry: h * 0.11, rot: -0.12, fill: "rgba(216, 224, 198, 0.36)" },
+      { cx: 0.43, cy: 0.36, rx: w * 0.19, ry: h * 0.10, rot: 0.08, fill: "rgba(232, 222, 192, 0.42)" },
+      { cx: 0.78, cy: 0.41, rx: w * 0.18, ry: h * 0.11, rot: -0.09, fill: "rgba(206, 219, 192, 0.34)" },
+      { cx: 0.27, cy: 0.65, rx: w * 0.18, ry: h * 0.10, rot: 0.10, fill: "rgba(219, 226, 200, 0.34)" },
+      { cx: 0.67, cy: 0.63, rx: w * 0.20, ry: h * 0.11, rot: -0.07, fill: "rgba(230, 220, 188, 0.38)" },
+    ];
+    fields.forEach((f, idx) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(
+        w * f.cx + dx * 0.32,
+        h * f.cy + dy * 0.32,
+        f.rx,
+        f.ry,
+        f.rot,
+        0,
+        Math.PI * 2
+      );
+      ctx.fillStyle = f.fill;
+      ctx.fill();
+      ctx.strokeStyle = "rgba(155, 162, 134, 0.18)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // 田埂柔弧梯田纹理线
+      ctx.beginPath();
+      ctx.ellipse(
+        w * f.cx + dx * 0.32,
+        h * f.cy + dy * 0.32 + (idx % 2 === 0 ? 4 : -4),
+        f.rx * 0.72,
+        f.ry * 0.64,
+        f.rot,
+        0.15,
+        Math.PI - 0.15
+      );
+      ctx.strokeStyle = "rgba(166, 168, 138, 0.22)";
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // 2.8 大理市集村道树冠点景（山麓、路口错落草木）
+    const trees = [
+      [0.07, 0.29, 11], [0.09, 0.32, 8], [0.27, 0.24, 10],
+      [0.52, 0.24, 12], [0.54, 0.27, 8], [0.73, 0.26, 10],
+      [0.92, 0.29, 11], [0.11, 0.62, 10], [0.36, 0.42, 9],
+      [0.61, 0.43, 10], [0.89, 0.61, 11], [0.34, 0.78, 9],
+      [0.63, 0.79, 10],
+    ];
+    trees.forEach(([tx, ty, tr], idx) => {
+      const px = w * tx + dx * 0.52;
+      const py = h * ty + dy * 0.52;
+      ctx.fillStyle = idx % 2 === 0 ? "rgba(108, 138, 112, 0.28)" : "rgba(136, 158, 116, 0.26)";
+      ctx.beginPath();
+      ctx.arc(px, py, tr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(86, 118, 92, 0.22)";
+      ctx.beginPath();
+      ctx.arc(px - tr * 0.28, py - tr * 0.2, tr * 0.58, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // 3. 茶马古道与苍山溪径（串联 3 排摊位的蜿蜒石径 + 南北漫行小径）
     ctx.save();
     ctx.lineCap = "round";
 
@@ -621,19 +687,6 @@ export class CangErMapRenderer {
       ctx.lineTo(rx + len / 2, ry);
       ctx.stroke();
     }
-
-    // 5. 雅致宋体山海题刻（无系统 Emoji，避让底部控件区）
-    ctx.fillStyle = "rgba(53, 84, 65, 0.72)";
-    ctx.font = '600 12px "Noto Serif SC", "Songti SC", serif';
-    ctx.textAlign = "left";
-    ctx.fillText("苍山十九峰 · 西北", 20 + mx * 0.4, 26 + my * 0.4);
-
-    if (w >= 540) {
-      ctx.fillStyle = "rgba(42, 74, 84, 0.76)";
-      ctx.textAlign = "right";
-      ctx.fillText("洱海烟波 · 东南", w - 24 + dx * 0.3, h - 62);
-    }
-    ctx.textAlign = "start";
   }
 
   _drawLanternHalosAndParticles(ctx, w, h, time) {

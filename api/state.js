@@ -7,8 +7,11 @@ import {
   addTask,
   bindStallWallet,
   ensureHydrated,
+  findMerchantByOwner,
   findRawStall,
+  getCurrentSessionIdentity,
   getPublicState,
+  removeMerchantByOwner,
   supportStallRecord,
   likeStallRecord,
   unlikeStallRecord,
@@ -36,24 +39,59 @@ export default async function handler(req, res) {
 
     if (action === "onboard_stall") {
       if (!body.name || !body.story) {
-        return res.status(400).json({ error: "请填写摊位名称与主打风物故事" });
+        return res.status(400).json({ error: "请填写商户名称与主打风物故事" });
       }
-      const stall = addStall(body);
+      const identity = getCurrentSessionIdentity(req);
+      if (!identity.loggedIn) {
+        return res.status(401).json({
+          error: "请先登录乡建DAO或 Semi 账号，再完成商户入驻以绑定商户身份",
+          needsLogin: true,
+        });
+      }
+      const stall = addStall(body, identity);
       let firstTaskResult = null;
       if (body.firstTaskTitle && String(body.firstTaskTitle).trim()) {
         firstTaskResult = addTask({
           stallId: stall.id,
           title: body.firstTaskTitle,
           reward: body.firstTaskReward || 4,
-          perk: body.firstTaskPerk || "摊主现场热情招待",
-          tag: "新摊互助",
+          perk: body.firstTaskPerk || "商户主理人现场热情招待",
+          tag: "新店互助",
         });
       }
       await persistStore();
       return res.status(201).json({
         ok: true,
         stall: sanitizeStall(stall),
+        merchant: {
+          id: stall.id,
+          name: stall.name,
+          nodeId: stall.nodeId,
+          node: stall.node,
+          nodeShort: stall.nodeShort || stall.node,
+          address: stall.address || "",
+          lat: stall.lat,
+          lng: stall.lng,
+        },
         broadcast: firstTaskResult?.broadcast || null,
+        state: getPublicState(),
+      });
+    }
+
+    if (action === "delete_my_merchant") {
+      const identity = getCurrentSessionIdentity(req);
+      if (!identity.loggedIn) {
+        return res.status(401).json({ error: "请先登录账号" });
+      }
+      const removed = removeMerchantByOwner(identity.ownerSubs);
+      if (!removed) {
+        return res.status(404).json({ error: "当前账号名下暂无已入驻商户" });
+      }
+      await persistStore();
+      return res.status(200).json({
+        ok: true,
+        removedId: removed.id,
+        removedName: removed.name,
         state: getPublicState(),
       });
     }
@@ -78,12 +116,33 @@ export default async function handler(req, res) {
       if (!body.title || !String(body.title).trim()) {
         return res.status(400).json({ error: "请填写互助任务内容" });
       }
-      const { task, broadcast } = addTask(body);
+      // 严格服务端鉴权（RBAC）：仅已入驻商户可发布互助任务，且自动锁定以当前登录账号名下商户发起
+      const identity = getCurrentSessionIdentity(req);
+      if (!identity.loggedIn) {
+        return res.status(401).json({
+          error: "请先登录并完成商户入驻后，再发布互助任务",
+          needsLogin: true,
+        });
+      }
+      const ownedMerchant = findMerchantByOwner(identity.ownerSubs);
+      if (!ownedMerchant) {
+        return res.status(403).json({
+          error: "当前为普通社区成员身份，仅已入驻商户可发布互助任务（你仍可接取任务赚 🌾）",
+          needsMerchant: true,
+        });
+      }
+      const created = addTask({
+        ...body,
+        stallId: ownedMerchant.id,
+      });
+      if (!created) {
+        return res.status(404).json({ error: "未找到当前商户信息" });
+      }
       await persistStore();
       return res.status(201).json({
         ok: true,
-        task,
-        broadcast,
+        task: created.task,
+        broadcast: created.broadcast,
         state: getPublicState(),
       });
     }

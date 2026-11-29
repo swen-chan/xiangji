@@ -1,12 +1,12 @@
-import { CangErMapRenderer, DEFAULT_BOOTH_SLOTS } from "./map-renderer.js";
+import { NationalMapRenderer } from "./map-renderer.js";
 import { drawQRToCanvas } from "./qrcode-mini.js";
 import { ico, resolveStallIconName } from "./icons.js";
 
 const FORTUNE_QUOTES = [
-  "今日宜慢行苍洱间，饮一盏山野热茶，听一段千里之外的返乡故事。",
-  "一粒稻米虽微，足以延续一段守望乡土的关系。",
-  "市集散场有时，但人与土地结下的互助之缘长存。",
-  "最好的风物不在算法榜单里，而在摊主摊开双手的掌纹间。",
+  "今日宜慢行全国乡建版图，饮一盏山野热茶，听一段千里之外的返乡故事。",
+  "一粒稻米虽微，足以延续一段跨越山海、守望乡土的连接。",
+  "市集散场有时，但全国节点与在地商户结下的互助之缘长存。",
+  "最好的风物不在算法榜单里，而在农人摊开双手的掌纹与土地间。",
 ];
 
 const SHIPPING_BOOK_KEY = "xiangji_shipping_book";
@@ -71,7 +71,7 @@ function loadShippingBook() {
 const initialShippingBook = loadShippingBook();
 
 const state = {
-  boothSlots: DEFAULT_BOOTH_SLOTS,
+  nodes: [],
   stalls: [],
   tasks: [],
   flows: [],
@@ -96,7 +96,9 @@ const state = {
   sharingStallId: null,
   pendingShareKey: "",
   pendingShareText: "",
-  preferredBoothId: "",
+  selectedGeo: null,
+  lastOnboardedStall: null,
+  mapView: null,
   riceConfig: { configured: false, oauthConfigured: false, semiConfigured: false, apiBaseUrl: "https://xjdao.net" },
   auth: {
     oauthConfigured: false,
@@ -105,6 +107,7 @@ const state = {
     semiConfigured: false,
     semiLoggedIn: false,
     semiUser: null,
+    merchant: null,
   },
   seenBroadcastIds: new Set(),
   broadcastQueue: [],
@@ -469,7 +472,173 @@ function renderAuthHeader() {
     }
   }
 
+  // 同步右上角商户身份徽章 & 菜单入驻文案（普通用户不显示商户标签）
+  const myMerchant = state.auth?.merchant || null;
+  const merchantBadgeBtn = document.getElementById("merchantBadgeBtn");
+  const merchantBadgeName = document.getElementById("merchantBadgeName");
+  if (merchantBadgeBtn && merchantBadgeName) {
+    if (myMerchant?.name) {
+      merchantBadgeName.textContent = myMerchant.name;
+      merchantBadgeBtn.hidden = false;
+    } else {
+      merchantBadgeBtn.hidden = true;
+      merchantBadgeName.textContent = "";
+    }
+  }
+  const menuOnboardLabel = document.getElementById("menuOnboardLabel");
+  if (menuOnboardLabel) {
+    menuOnboardLabel.textContent = myMerchant ? "管理我的商户" : "商户入驻";
+  }
+
   syncShareActionButtons();
+  renderMyMerchantSettings();
+}
+
+function renderMapBreadcrumb(ctx) {
+  state.mapView = ctx;
+  const bar = document.getElementById("mapBreadcrumbBar");
+  if (!bar || !ctx) return;
+
+  if (ctx.mode === "favorites") {
+    bar.innerHTML = `
+      <button type="button" class="crumb-btn" id="crumbBackNational">← 返回全国</button>
+      <span class="crumb-sep">/</span>
+      <span class="crumb-label">已收藏商户（<strong class="tabular">${state.favorites.size}</strong> 家）</span>
+    `;
+    document.getElementById("crumbBackNational")?.addEventListener("click", () => {
+      state.onlyFavs = false;
+      mapRenderer?.goNational();
+      renderAll();
+    });
+    return;
+  }
+
+  if (ctx.mode === "cluster") {
+    bar.innerHTML = `
+      <button type="button" class="crumb-btn" id="crumbBackNational">← 返回全国</button>
+      <span class="crumb-sep">/</span>
+      <span class="crumb-label"><strong>${escapeHtml(ctx.clusterName)}</strong>（${ctx.clusterNodeCount} 个官方节点 · 点击进入商户）</span>
+    `;
+    document.getElementById("crumbBackNational")?.addEventListener("click", () => {
+      mapRenderer?.goNational();
+    });
+    return;
+  }
+
+  if (ctx.mode === "node" && ctx.activeNode) {
+    const n = ctx.activeNode;
+    bar.innerHTML = `
+      <button type="button" class="crumb-btn" id="crumbBackNational">← 全国</button>
+      ${
+        ctx.activeClusterId
+          ? `<span class="crumb-sep">/</span><button type="button" class="crumb-btn" id="crumbBackCluster">${escapeHtml(ctx.clusterName)}</button>`
+          : ""
+      }
+      <span class="crumb-sep">/</span>
+      <span class="crumb-label"><strong>${escapeHtml(n.shortName || n.name)}</strong> · <span class="tabular">${n.merchantCount || 0} 商户 · 热度 ${Number(n.totalHeat || 0).toFixed(1)}</span></span>
+    `;
+    document.getElementById("crumbBackNational")?.addEventListener("click", () => {
+      mapRenderer?.goNational();
+    });
+    document.getElementById("crumbBackCluster")?.addEventListener("click", () => {
+      mapRenderer?.enterCluster(ctx.activeClusterId);
+    });
+    return;
+  }
+
+  bar.innerHTML = `
+    <span class="crumb-label">全国 <strong class="tabular">${ctx.totalNodes || 30}</strong> 个乡建DAO官方节点 · <strong class="tabular">${ctx.totalMerchants || state.stalls.length}</strong> 家在地商户 · 点击节点逐级探索</span>
+  `;
+}
+
+// 顶部全国联动检索（同时检索 30 官方节点 + 全部商户名称/地址/风物）
+function renderMapSearchResults(rawQuery) {
+  const box = document.getElementById("mapSearchResults");
+  if (!box) return;
+  const q = String(rawQuery || "").trim().toLowerCase();
+  if (!q) {
+    box.hidden = true;
+    box.innerHTML = "";
+    return;
+  }
+
+  const matchedNodes = state.nodes
+    .filter((n) => {
+      const hay = `${n.name} ${n.shortName} ${n.province} ${n.city} ${n.clusterName || ""}`.toLowerCase();
+      return hay.includes(q);
+    })
+    .sort((a, b) => (b.totalHeat || 0) - (a.totalHeat || 0))
+    .slice(0, 4);
+
+  const myId = state.auth?.merchant?.id || "";
+  const matchedStalls = state.stalls
+    .filter((s) => {
+      const goodsStr = Array.isArray(s.goods) ? s.goods.map((g) => g.name).join(" ") : "";
+      const hay = `${s.name} ${s.node || ""} ${s.nodeShort || ""} ${s.address || ""} ${s.ownerName || ""} ${s.category || ""} ${goodsStr}`.toLowerCase();
+      return hay.includes(q);
+    })
+    .sort((a, b) => {
+      if (a.id === myId) return -1;
+      if (b.id === myId) return 1;
+      return calcEffectiveHeat(b) - calcEffectiveHeat(a);
+    })
+    .slice(0, 6);
+
+  const items = [
+    ...matchedNodes.map((n) => ({ type: "node", data: n })),
+    ...matchedStalls.map((s) => ({ type: "stall", data: s })),
+  ].slice(0, 8);
+
+  if (!items.length) {
+    box.hidden = false;
+    box.innerHTML = `<div class="search-empty">未找到包含「${escapeHtml(rawQuery.trim())}」的节点、商户或风物</div>`;
+    return;
+  }
+
+  box.hidden = false;
+  box.innerHTML = items
+    .map((item) => {
+      if (item.type === "node") {
+        const n = item.data;
+        return `
+          <button type="button" class="map-search-item" role="option" data-search-type="node" data-target-id="${escapeHtml(n.id)}">
+            <span class="search-kind-tag kind-node">节点</span>
+            <span class="search-item-body">
+              <strong>${escapeHtml(n.shortName || n.name)}</strong>
+              <span class="search-item-sub">${escapeHtml(n.province)} · ${escapeHtml(n.city)} · ${n.merchantCount || 0} 家商户 · 热度 ${Number(n.totalHeat || 0).toFixed(1)}</span>
+            </span>
+          </button>
+        `;
+      }
+      const s = item.data;
+      const topGood = Array.isArray(s.goods) && s.goods[0] ? s.goods[0].name : s.category;
+      return `
+        <button type="button" class="map-search-item" role="option" data-search-type="stall" data-target-id="${escapeHtml(s.id)}">
+          <span class="search-kind-tag kind-merchant">商户</span>
+          <span class="search-item-body">
+            <strong>${escapeHtml(s.name)}</strong>
+            <span class="search-item-sub">${escapeHtml(topGood || "")} · ${escapeHtml(s.nodeShort || s.node || "")}${s.address ? ` · ${escapeHtml(s.address)}` : ""}</span>
+          </span>
+        </button>
+      `;
+    })
+    .join("");
+
+  box.querySelectorAll(".map-search-item").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const type = btn.dataset.searchType;
+      const targetId = btn.dataset.targetId;
+      box.hidden = true;
+      if (type === "node") {
+        mapRenderer?.enterNode(targetId);
+      } else {
+        const stall = state.stalls.find((x) => x.id === targetId);
+        if (stall) {
+          mapRenderer?.focusMerchant(stall, { openDetail: true });
+        }
+      }
+    });
+  });
 }
 
 function updateHeaderWallet(bump = false) {
@@ -607,12 +776,13 @@ function renderAll() {
     };
   }
   mapRenderer?.setState({
-    boothSlots: state.boothSlots,
+    nodes: state.nodes,
     allStalls: state.stalls,
     stalls: filtered,
-    flows: state.flows,
     pulses: syncedPulses,
     selectedId: state.selectedStallId,
+    onlyFavs: state.onlyFavs,
+    ownedMerchantId: state.auth?.merchant?.id || "",
   });
 
   renderHardwareVoiceFeedback();
@@ -795,8 +965,8 @@ function openStallDetail(stallId) {
       <div>
         <h1 id="detailDialogTitle">${ico(iconName)}<span>${escapeHtml(s.name)}</span></h1>
         <div class="stall-meta-row">
-          <span class="booth-chip">${escapeHtml(s.boothId || "A01")}</span>
-          <span class="tabular">${escapeHtml(s.node)} · ${escapeHtml(s.distance)}</span>
+          <span class="booth-chip">${escapeHtml(s.nodeShort || s.node || "乡建节点")}</span>
+          <span class="tabular">${escapeHtml(s.address || s.node || "")} · 热度 ${calcEffectiveHeat(s).toFixed(1)}</span>
           ${walletBadge}
         </div>
         <div class="meta" style="margin-top:4px;">
@@ -931,7 +1101,7 @@ function openStallDetail(stallId) {
 
   document.getElementById("fillSelfPickupBtn")?.addEventListener("click", () => {
     if (!addressEl) return;
-    addressEl.value = `大理苍洱《乡集》${s.boothId || ""} ${s.name} 摊前自提`;
+    addressEl.value = `${s.address || s.node || "商户现场"}（${s.name} 自提）`;
     markCheckoutShippingAsTemporary();
     dirtyShipFields.add(addressEl.id);
     syncShippingField(addressEl, true);
@@ -1384,8 +1554,24 @@ function renderOrdersModalContent() {
   });
 }
 
+function renderMyMerchantSettings() {
+  const section = document.getElementById("myMerchantSettingsSection");
+  const metaEl = document.getElementById("myMerchantSettingsMeta");
+  if (!section) return;
+  const m = state.auth?.merchant || null;
+  if (!m) {
+    section.hidden = true;
+    return;
+  }
+  section.hidden = false;
+  if (metaEl) {
+    metaEl.textContent = `${m.name} · 所属节点：${m.node || m.nodeShort || ""}${m.address ? ` · ${m.address}` : ""}`;
+  }
+}
+
 function openSettingsModal() {
   state.pendingDeleteShippingProfileId = "";
+  renderMyMerchantSettings();
   renderAddressBook();
   openDialog("settingsDialog");
 }
@@ -1624,7 +1810,7 @@ function renderFavoritesModalContent() {
       <div class="list-row">
         <div style="flex:1;min-width:0;">
           <div style="font-size:14px;font-weight:600;color:var(--ink);">${escapeHtml(s.name)}</div>
-          <div class="meta">${escapeHtml(s.boothId || "")} · ${escapeHtml(s.node)}</div>
+          <div class="meta">${escapeHtml(s.nodeShort || s.node || "")}${s.address ? ` · ${escapeHtml(s.address)}` : ""}</div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
           <button type="button" class="gold fav-visit-btn" data-stall-id="${escapeHtml(s.id)}">进摊选购</button>
@@ -1660,14 +1846,34 @@ function openTaskModal() {
 }
 
 function renderTaskModalContent() {
-  const select = document.getElementById("taskStallSelect");
-  select.innerHTML = state.stalls
-    .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.boothId ? `${s.boothId} · ` : "")}${escapeHtml(s.name)}</option>`)
-    .join("");
+  const myMerchant = state.auth?.merchant || null;
+  const hintEl = document.getElementById("taskToolbarHint");
+  const joinBtn = document.getElementById("taskJoinMerchantBtn");
+  const toggleBtn = document.getElementById("toggleNewTaskFormBtn");
+  const formBox = document.getElementById("newTaskFormBox");
+  const lockedNameEl = document.getElementById("taskLockedMerchantName");
+
+  if (myMerchant) {
+    if (hintEl) {
+      hintEl.textContent = `已认证商户身份，发布的任务将自动以「${myMerchant.name}」名义全网广播`;
+    }
+    if (toggleBtn) toggleBtn.hidden = false;
+    if (joinBtn) joinBtn.hidden = true;
+    if (lockedNameEl) {
+      lockedNameEl.textContent = `${myMerchant.name}（${myMerchant.nodeShort || myMerchant.node || "乡建节点"}）`;
+    }
+  } else {
+    if (hintEl) {
+      hintEl.textContent = "仅已入驻商户可发布互助任务；社区成员可随时接单赚 🌾";
+    }
+    if (toggleBtn) toggleBtn.hidden = true;
+    if (formBox) formBox.hidden = true;
+    if (joinBtn) joinBtn.hidden = false;
+  }
 
   const container = document.getElementById("taskListContainer");
   if (!state.tasks.length) {
-    container.innerHTML = `<div class="meta" style="padding:14px 0;">暂无互助任务，点击上方发布第一条吧。</div>`;
+    container.innerHTML = `<div class="meta" style="padding:14px 0;">暂无互助任务，请等待入驻商户发布。</div>`;
     return;
   }
 
@@ -1745,8 +1951,13 @@ async function handleAcceptTask(taskId, fromDetail = false) {
 }
 
 async function handleCreateTask() {
-  const stallId = document.getElementById("taskStallSelect").value;
-  const reward = Number(document.getElementById("taskRewardInput").value) || 4;
+  const myMerchant = state.auth?.merchant || null;
+  if (!myMerchant) {
+    showToast("仅已入驻商户可发布互助任务，请先完成商户入驻");
+    return;
+  }
+
+  const reward = Number(document.getElementById("taskRewardInput").value) || 5;
   const title = document.getElementById("taskTitleInput").value.trim();
   const perk = document.getElementById("taskPerkInput").value.trim();
 
@@ -1757,11 +1968,15 @@ async function handleCreateTask() {
 
   const res = await postStateAction({
     action: "create_task",
-    stallId,
     reward,
     title,
     perk,
   });
+
+  if (res?.needsLogin || res?.needsMerchant) {
+    renderTaskModalContent();
+    return;
+  }
 
   if (res?.ok) {
     document.getElementById("taskTitleInput").value = "";
@@ -1771,28 +1986,23 @@ async function handleCreateTask() {
     if (res.broadcast) {
       enqueueTaskBroadcast(res.broadcast);
     }
-    mapRenderer?.addRipple(
-      mapRenderer.width * 0.5,
-      mapRenderer.height * 0.45,
-      "#c98b2d"
-    );
+    const ownedStall = state.stalls.find((s) => s.id === myMerchant.id);
+    if (ownedStall && mapRenderer) {
+      const pos = mapRenderer.getStallScreenPos(ownedStall);
+      mapRenderer.addRipple(pos.x, pos.y, "#c98b2d");
+    }
+    showToast(`「${myMerchant.name}」的互助任务已发布并广播给全网伙伴`);
   }
 }
 
 // 独立扫码入驻立牌（始终使用公网 Vercel HTTPS 地址，确保手机扫码可直接打开）
-function openQrStandeeModal(boothId = "") {
-  const cleanBooth = typeof boothId === "string" ? boothId : "";
-  state.preferredBoothId = cleanBooth;
+function openQrStandeeModal() {
   const pubOrigin = getPublicOrigin();
-  const onboardUrl = cleanBooth
-    ? `${pubOrigin}/?mode=onboard&booth=${encodeURIComponent(cleanBooth)}`
-    : `${pubOrigin}/?mode=onboard`;
+  const onboardUrl = `${pubOrigin}/?mode=onboard`;
 
   const hintEl = document.getElementById("qrBoothHint");
   if (hintEl) {
-    hintEl.textContent = cleanBooth
-      ? `已选定空闲展位 ${cleanBooth} · 手机扫码填表后即刻上架该展位`
-      : "手机扫码填写摊位信息，提交后即刻上架大屏活地图";
+    hintEl.textContent = "手机扫码填写商户信息并定位，提交后即刻上架全国乡建活地图";
   }
 
   document.getElementById("onboardDirectUrl").textContent = onboardUrl;
@@ -1808,9 +2018,7 @@ function openQrStandeeModal(boothId = "") {
 
 function downloadStandeeImage() {
   const pubOrigin = getPublicOrigin();
-  const onboardUrl = state.preferredBoothId
-    ? `${pubOrigin}/?mode=onboard&booth=${encodeURIComponent(state.preferredBoothId)}`
-    : `${pubOrigin}/?mode=onboard`;
+  const onboardUrl = `${pubOrigin}/?mode=onboard`;
   const out = document.createElement("canvas");
   out.width = 720;
   out.height = 960;
@@ -1828,11 +2036,11 @@ function downloadStandeeImage() {
   ctx.fillStyle = "#263f30";
   ctx.font = 'bold 42px "Noto Serif SC", "Songti SC", serif';
   ctx.textAlign = "center";
-  ctx.fillText("乡集 · 摊主极速入驻", 360, 128);
+  ctx.fillText("乡集 · 商户极速入驻", 360, 128);
 
   ctx.fillStyle = "#495b4e";
   ctx.font = "22px sans-serif";
-  ctx.fillText("大理乡建市集活地图 · 扫码 10 秒上架你的风物摊位", 360, 176);
+  ctx.fillText("全国 30 乡建节点活地图 · 扫码入驻并精准定位落点", 360, 176);
 
   const qrTemp = document.createElement("canvas");
   drawQRToCanvas(qrTemp, onboardUrl, {
@@ -1849,7 +2057,7 @@ function downloadStandeeImage() {
 
   ctx.fillStyle = "#633f0b";
   ctx.font = "19px sans-serif";
-  ctx.fillText("支持绑定个人 xjdao.net 收款密钥 · 稻米 100% 直达摊主钱包", 360, 782);
+  ctx.fillText("支持绑定个人 xjdao.net 收款密钥 · 稻米 100% 直达商户钱包", 360, 782);
 
   ctx.fillStyle = "#495b4e";
   ctx.font = "15px monospace";
@@ -1863,7 +2071,7 @@ function downloadStandeeImage() {
   }
 
   const a = document.createElement("a");
-  a.download = "乡集-摊主扫码入驻立牌.png";
+  a.download = "乡集-商户扫码入驻立牌.png";
   a.href = out.toDataURL("image/png");
   a.click();
 }
@@ -1940,18 +2148,152 @@ function renderOnboardGoodsList() {
   if (addBtn) addBtn.disabled = onboardGoodsDraft.length >= 8;
 }
 
-// 摊主扫码直达入驻表单 + 确定性宣纸风物海报
-function openOnboardModal(standaloneScanMode = false, presetBooth = "") {
-  const targetBooth = presetBooth || state.preferredBoothId || "";
-  state.preferredBoothId = targetBooth;
+function populateOnboardNodes(preferredNodeId = "") {
+  const select = document.getElementById("fNodeId");
+  if (!select) return;
+  const list = state.nodes || [];
+  select.replaceChildren();
+  for (const n of list) {
+    select.add(new Option(`${n.province} · ${n.name}`, n.id));
+  }
+  if (preferredNodeId && list.some((n) => n.id === preferredNodeId)) {
+    select.value = preferredNodeId;
+  } else if (list.length) {
+    select.value = list[0].id;
+  }
+}
+
+function setSelectedGeo(geo) {
+  state.selectedGeo = geo || null;
+  const hint = document.getElementById("selectedGeoHint");
+  if (!hint) return;
+  if (geo && Number.isFinite(Number(geo.lat)) && Number.isFinite(Number(geo.lng))) {
+    hint.innerHTML = `<span style="color:var(--moss-dark);font-weight:600;">已精准定位：${escapeHtml(geo.name || geo.address)}（${Number(geo.lat).toFixed(4)}°N, ${Number(geo.lng).toFixed(4)}°E）</span>`;
+  } else {
+    hint.textContent = "输入全国任意地点后点「搜索定位」或从联想列表中选择，即自动获取地图坐标。";
+  }
+}
+
+let geoSearchTimer = null;
+let geoSearchSeq = 0;
+
+async function searchOnboardGeo(query, { silent = false } = {}) {
+  const q = String(query || "").trim();
+  const box = document.getElementById("geoSearchResults");
+  if (!box) return [];
+  if (q.length < 2) {
+    box.hidden = true;
+    box.innerHTML = "";
+    return [];
+  }
+
+  const seq = ++geoSearchSeq;
+  if (!silent) {
+    box.hidden = false;
+    box.innerHTML = `<div class="geo-result-empty">正在检索全国地点坐标…</div>`;
+  }
+
+  try {
+    const resp = await fetch(`/api/geocode?q=${encodeURIComponent(q)}`, { cache: "no-store" });
+    const data = await resp.json().catch(() => ({}));
+    if (seq !== geoSearchSeq) return [];
+    const results = Array.isArray(data?.results) ? data.results : [];
+    if (!results.length) {
+      box.hidden = false;
+      box.innerHTML = `<div class="geo-result-empty">未找到匹配地点，请补充省市或地标关键词再试</div>`;
+      return [];
+    }
+
+    box.hidden = false;
+    box.innerHTML = results
+      .map(
+        (item, idx) => `
+        <button type="button" class="geo-result-item" data-geo-idx="${idx}">
+          <strong>${escapeHtml(item.name)}</strong>
+          <span>${escapeHtml(item.address || `${item.region || ""}${item.city || ""}`)} · ${Number(item.lat).toFixed(4)}°N, ${Number(item.lng).toFixed(4)}°E</span>
+        </button>
+      `
+      )
+      .join("");
+
+    box.querySelectorAll(".geo-result-item").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const picked = results[Number(btn.dataset.geoIdx)];
+        if (!picked) return;
+        const locInput = document.getElementById("fLocation");
+        if (locInput) locInput.value = picked.name || picked.address || q;
+        setSelectedGeo(picked);
+        box.hidden = true;
+      });
+    });
+
+    return results;
+  } catch {
+    if (seq === geoSearchSeq && !silent) {
+      box.hidden = false;
+      box.innerHTML = `<div class="geo-result-empty">地址检索暂时超时，请重试</div>`;
+    }
+    return [];
+  }
+}
+
+// 商户入驻表单 + 30 官方节点归属 + 全国地址检索 + 宣纸风物海报
+function openOnboardModal(standaloneScanMode = false) {
   document.getElementById("returnUrlHint").textContent = `${getPublicOrigin()}/rice/return`;
   document.getElementById("onboardSubHint").textContent = standaloneScanMode
-    ? "手机扫码极速入驻 · 一键上架集市展位并生成专属宣纸海报"
-    : "一键上架集市展位并生成专属宣纸海报";
+    ? "手机扫码极速入驻 · 加入全国乡建节点并生成专属宣纸海报"
+    : "加入全国乡建DAO官方节点，精准落点地图并生成专属宣纸海报";
 
-  if (!onboardGoodsDraft.length) {
-    onboardGoodsDraft = [{ name: "", spec: "", price: 5 }];
+  const isLoggedIn = Boolean(state.auth?.loggedIn || state.auth?.semiLoggedIn);
+  const loginGate = document.getElementById("onboardLoginGate");
+  if (loginGate) loginGate.hidden = isLoggedIn;
+
+  const existingMerchant = state.auth?.merchant
+    ? state.stalls.find((s) => s.id === state.auth.merchant.id) || null
+    : null;
+
+  populateOnboardNodes(existingMerchant?.nodeId || "");
+
+  const geoBox = document.getElementById("geoSearchResults");
+  if (geoBox) {
+    geoBox.hidden = true;
+    geoBox.innerHTML = "";
   }
+
+  const submitBtnText = document.querySelector("#submitStallBtn span");
+  if (existingMerchant) {
+    document.getElementById("fName").value = existingMerchant.name || "";
+    document.getElementById("fOwner").value = existingMerchant.ownerName || "";
+    document.getElementById("fCat").value = existingMerchant.category || "生态农产";
+    document.getElementById("fLocation").value = existingMerchant.address || "";
+    document.getElementById("fStory").value = existingMerchant.story || "";
+    setSelectedGeo(
+      Number.isFinite(Number(existingMerchant.lat))
+        ? {
+            name: existingMerchant.address || existingMerchant.name,
+            address: existingMerchant.address || "",
+            lat: Number(existingMerchant.lat),
+            lng: Number(existingMerchant.lng),
+          }
+        : null
+    );
+    onboardGoodsDraft =
+      Array.isArray(existingMerchant.goods) && existingMerchant.goods.length
+        ? existingMerchant.goods.map((g) => ({
+            name: g.name || "",
+            spec: g.spec || "",
+            price: Number(g.price) || 5,
+          }))
+        : [{ name: "", spec: "", price: 5 }];
+    if (submitBtnText) submitBtnText.textContent = "保存商户更新并重绘风物海报";
+  } else {
+    setSelectedGeo(state.selectedGeo);
+    if (!onboardGoodsDraft.length) {
+      onboardGoodsDraft = [{ name: "", spec: "", price: 5 }];
+    }
+    if (submitBtnText) submitBtnText.textContent = "一键上架全国活地图并生成风物海报";
+  }
+
   renderOnboardGoodsList();
 
   const dlg = document.getElementById("onboardDialog");
@@ -1966,14 +2308,25 @@ function openOnboardModal(standaloneScanMode = false, presetBooth = "") {
 
 async function exitOnboardModal() {
   const wasScanMode = document.body.classList.contains("scan-onboard-mode");
+  const newlyOnboarded = state.lastOnboardedStall;
+  state.lastOnboardedStall = null;
   await closeDialog("onboardDialog");
-  if (!wasScanMode) return;
+
+  if (!wasScanMode) {
+    if (newlyOnboarded) {
+      mapRenderer?.focusMerchant(newlyOnboarded, { openDetail: false });
+    }
+    return;
+  }
 
   const revealMap = () => {
     document.body.classList.remove("scan-onboard-mode");
     window.history.replaceState({}, "", "/");
     mapRenderer?.resize();
     renderAll();
+    if (newlyOnboarded) {
+      mapRenderer?.focusMerchant(newlyOnboarded, { openDetail: false });
+    }
   };
 
   if (!document.startViewTransition) {
@@ -1991,15 +2344,23 @@ async function exitOnboardModal() {
 }
 
 async function handleSubmitStall() {
+  const isLoggedIn = Boolean(state.auth?.loggedIn || state.auth?.semiLoggedIn);
+  if (!isLoggedIn) {
+    showToast("请先登录乡建DAO或 Semi 账号，再完成商户入驻");
+    document.getElementById("onboardLoginGate")?.scrollIntoView({ behavior: "smooth" });
+    return;
+  }
+
   const name = document.getElementById("fName").value.trim();
   const ownerName = document.getElementById("fOwner").value.trim() || getActorName();
-  const node = document.getElementById("fNode").value.trim() || "大理·苍洱乡建节点";
+  const nodeId = document.getElementById("fNodeId")?.value || "";
+  const matchedNode = state.nodes.find((n) => n.id === nodeId);
   const location = document.getElementById("fLocation")?.value.trim() || "";
   const category = document.getElementById("fCat").value;
   const goods = onboardGoodsDraft
     .map((g) => ({
       name: String(g.name || "").trim(),
-      spec: String(g.spec || "").trim() || "市集直供 1 份",
+      spec: String(g.spec || "").trim() || "产地直供 1 份",
       price: Math.max(1, Math.min(200, Math.round(Number(g.price) || 5))),
     }))
     .filter((g) => g.name);
@@ -2008,17 +2369,29 @@ async function handleSubmitStall() {
   const firstTaskTitle = document.getElementById("fFirstTask").value.trim();
 
   if (!name || !story) {
-    showToast("请至少填写「摊位名称」与「主打风物故事」");
+    showToast("请至少填写「商户名称」与「主打风物故事」");
     return;
+  }
+
+  // 若用户输入了地址但未主动点候选列表，提交前自动帮忙检索首个精确坐标
+  if (location && (!state.selectedGeo || !Number.isFinite(Number(state.selectedGeo.lat)))) {
+    const autoList = await searchOnboardGeo(location, { silent: true });
+    if (autoList.length) {
+      setSelectedGeo(autoList[0]);
+      const geoBox = document.getElementById("geoSearchResults");
+      if (geoBox) geoBox.hidden = true;
+    }
   }
 
   const res = await postStateAction({
     action: "onboard_stall",
     name,
-    boothId: state.preferredBoothId || "",
     ownerName,
-    node,
-    location,
+    nodeId: matchedNode?.id || nodeId,
+    node: matchedNode?.name || "",
+    address: location || state.selectedGeo?.name || matchedNode?.city || "",
+    lat: state.selectedGeo?.lat,
+    lng: state.selectedGeo?.lng,
     category,
     goods,
     story,
@@ -2027,13 +2400,24 @@ async function handleSubmitStall() {
     firstTaskTitle,
   });
 
+  if (res?.needsLogin) {
+    const loginGate = document.getElementById("onboardLoginGate");
+    if (loginGate) loginGate.hidden = false;
+    return;
+  }
+
   if (!res?.ok || !res.stall) return;
 
-  onboardGoodsDraft = [{ name: "", spec: "", price: 5 }];
-  renderOnboardGoodsList();
+  if (res.merchant) {
+    state.auth.merchant = res.merchant;
+    renderAuthHeader();
+    renderAll();
+  }
+  state.lastOnboardedStall = res.stall;
+
   resetPhotoUpload();
   drawStallPoster(res.stall);
-  showToast(`「${res.stall.name}」已上架《乡集》活地图并生成专属风物海报`);
+  showToast(`「${res.stall.name}」已入驻全国活地图，你现在已点亮商户身份并可发布互助任务`);
   document.getElementById("posterBox").scrollIntoView({ behavior: "smooth" });
 
   if (res.broadcast) {
@@ -2094,7 +2478,7 @@ function drawStallPoster(stall) {
   }
   ctx.fillStyle = "#263f30";
   ctx.font = 'bold 22px "Noto Serif SC", "Songti SC", serif';
-  ctx.fillText("乡集 · 大理苍洱乡建市集风物档案", daoLogoImg.complete && daoLogoImg.naturalWidth > 0 ? 122 : 68, 96);
+  ctx.fillText("乡集 · 全国乡建节点商户风物档案", daoLogoImg.complete && daoLogoImg.naturalWidth > 0 ? 122 : 68, 96);
 
   // 右上角红泥篆刻章
   ctx.fillStyle = "#ab3f30";
@@ -2107,25 +2491,25 @@ function drawStallPoster(stall) {
   ctx.fillText("乡建", W - 125, 100);
   ctx.fillText("共创", W - 125, 124);
 
-  // 来源公社铭牌
+  // 所属节点铭牌
   ctx.fillStyle = "#e4ece5";
-  ctx.fillRect(68, 126, 440, 42);
+  ctx.fillRect(68, 126, 460, 42);
   ctx.fillStyle = "#263f30";
-  ctx.font = "600 19px sans-serif";
-  ctx.fillText(`${stall.node} · ${stall.distance}`, 84, 154);
+  ctx.font = "600 18px sans-serif";
+  ctx.fillText(`${stall.nodeShort || stall.node}`, 84, 154);
 
-  // 摊位主标题（纯粹宋体大字，无系统贴纸 Emoji）
+  // 商户主标题
   ctx.fillStyle = "#1d2d23";
-  ctx.font = 'bold 48px "Noto Serif SC", "Songti SC", serif';
+  ctx.font = 'bold 46px "Noto Serif SC", "Songti SC", serif';
   ctx.fillText(stall.name, 68, 246);
 
   // 金色分隔线与主理人信息
   ctx.fillStyle = "#c98f36";
   ctx.fillRect(68, 274, 150, 4);
   ctx.fillStyle = "#495b4e";
-  ctx.font = "19px sans-serif";
+  ctx.font = "18px sans-serif";
   ctx.fillText(
-    `展位号：${stall.boothId || "A01"}  |  主理人：${stall.ownerName || "乡建伙伴"}  |  品类：${stall.category}`,
+    `坐标：${(stall.address || stall.node || "").slice(0, 22)}  |  主理人：${stall.ownerName || "乡建伙伴"}  |  ${stall.category}`,
     68,
     314
   );
@@ -2249,16 +2633,16 @@ function openShareModal(stallId = null, order = null, presetText = "") {
       linkedBox.hidden = true;
     }
   } else if (order) {
-    const shopName = order.stallName || stall?.name || "乡集摊位";
+    const shopName = order.stallName || stall?.name || "乡集商户";
     const itemsText = order.orderSummary || "一份乡土风物";
     const riceCost = Number(order.totalRice) || 1;
-    input.value = `刚在大理《乡集》的「${shopName}」用 ${riceCost} 🌾 买了${itemsText}！乡建好物很有温度，推荐大家来逛逛～ #乡建DAO #大理乡集`;
+    input.value = `刚在《乡集》的「${shopName}」用 ${riceCost} 🌾 买了${itemsText}！乡建好物很有温度，推荐大家来逛逛～ #乡建DAO #乡集`;
     if (stall) {
       linkedBox.hidden = false;
       linkedBox.innerHTML = `
         <div style="display:flex;justify-content:space-between;gap:8px;font-weight:600;color:var(--moss-dark);margin-bottom:2px;">
-          <span>关联订单摊位：${escapeHtml(stall.boothId || "")} ${escapeHtml(stall.name)}</span>
-          <span>${escapeHtml(stall.node)}</span>
+          <span>关联订单商户：${escapeHtml(stall.name)}</span>
+          <span>${escapeHtml(stall.nodeShort || stall.node)}</span>
         </div>
         <div class="meta">${escapeHtml(getPublicOrigin())}/?stall=${escapeHtml(stall.id)}</div>
       `;
@@ -2266,17 +2650,17 @@ function openShareModal(stallId = null, order = null, presetText = "") {
       linkedBox.hidden = true;
     }
   } else if (stall) {
-    input.value = `在大理《乡集》偶遇了来自「${stall.node}」的【${stall.name}】！${stall.story.slice(0, 68)} 欢迎大家用 🌾 支持、为摊位增加热度～ #乡建DAO #大理乡集`;
+    input.value = `在《乡集》全国活地图发现了来自「${stall.nodeShort || stall.node}」的【${stall.name}】！${stall.story.slice(0, 68)} 欢迎大家用 🌾 支持、为商户增加热度～ #乡建DAO #乡集`;
     linkedBox.hidden = false;
     linkedBox.innerHTML = `
       <div style="display:flex;justify-content:space-between;gap:8px;font-weight:600;color:var(--moss-dark);margin-bottom:2px;">
-        <span>关联摊位：${escapeHtml(stall.boothId || "")} ${escapeHtml(stall.name)}</span>
-        <span>${escapeHtml(stall.node)}</span>
+        <span>关联商户：${escapeHtml(stall.name)}</span>
+        <span>${escapeHtml(stall.nodeShort || stall.node)}</span>
       </div>
       <div class="meta">${escapeHtml(getPublicOrigin())}/?stall=${escapeHtml(stall.id)}</div>
     `;
   } else {
-    input.value = `正在大理逛《乡集》乡建市集！五湖四海的合作社与新农人聚在苍山洱海间，做互助任务还能领 🌾、为喜欢的摊位增加热度 #乡建DAO #大理乡集`;
+    input.value = `正在逛《乡集》全国 30 节点活地图！各地乡建合作社与在地商户热力相连，做互助任务领 🌾、支持有温度的乡土风物 #乡建DAO #乡集`;
     linkedBox.hidden = true;
   }
 
@@ -2347,14 +2731,14 @@ async function handleConfirmShare() {
   }
 }
 
-// 缘分盲盒聚光灯漫游 + 签文弹窗
+// 缘分盲盒全国飞跃漫游 + 签文弹窗
 function handleBlindBox() {
   const list = getFilteredStalls();
   if (!list.length) {
-    showToast("当前分类没有可抽取的摊位，先切回「全部风物」试试");
+    showToast("当前没有可抽取的商户");
     return;
   }
-  showToast("聚光灯正在市集街巷间寻访今日有缘摊主…");
+  showToast("正在全国 30 个乡建节点间寻访今日有缘商户…");
   mapRenderer?.runBlindBoxSpotlight((picked) => {
     const quote = FORTUNE_QUOTES[Math.floor(Math.random() * FORTUNE_QUOTES.length)];
     const box = document.getElementById("fortuneCardBox");
@@ -2363,12 +2747,12 @@ function handleBlindBox() {
       <div class="dialog-head" style="justify-content:center;border-bottom:none;padding-bottom:2px;">
         <h1 id="fortuneDialogTitle">${ico(iconName)}<span>${escapeHtml(picked.name)}</span></h1>
       </div>
-      <div class="meta">${escapeHtml(picked.boothId || "A01")} 展位 · ${escapeHtml(picked.node)} · ${escapeHtml(picked.distance)}</div>
-      <div class="fortune-stamp">苍洱赶集 · 上上缘签</div>
+      <div class="meta">${escapeHtml(picked.nodeShort || picked.node)} · ${escapeHtml(picked.address || picked.category)}</div>
+      <div class="fortune-stamp">全国乡集 · 上上缘签</div>
       <p class="fortune-quote">「${escapeHtml(quote)}」</p>
       <div class="actions-row">
         <button type="button" id="closeFortuneOnlyBtn" autofocus>收下签文</button>
-        <button type="button" class="gold" id="goFortuneStallBtn">去逛逛这家摊位 →</button>
+        <button type="button" class="gold" id="goFortuneStallBtn">去逛逛这家商户 →</button>
       </div>
     `;
     document.getElementById("closeFortuneOnlyBtn").onclick = () => closeDialog("fortuneDialog");
@@ -2395,7 +2779,7 @@ function applyServerSnapshot(data, isInitial = false) {
   if (typeof data.serverNow === "number") {
     state.clockOffsetMs = Date.now() - data.serverNow;
   }
-  if (Array.isArray(data.boothSlots) && data.boothSlots.length) state.boothSlots = data.boothSlots;
+  if (Array.isArray(data.nodes)) state.nodes = data.nodes;
   if (Array.isArray(data.stalls)) state.stalls = data.stalls;
   if (Array.isArray(data.tasks)) state.tasks = data.tasks;
   if (Array.isArray(data.flows)) state.flows = data.flows;
@@ -2538,10 +2922,26 @@ function bindGlobalUI() {
   document.getElementById("xjdaoLogoutActionBtn").onclick = async () => {
     try {
       await fetch("/api/auth-session?provider=xjdao", { method: "POST" });
-    } catch {}
-    state.auth.loggedIn = false;
-    state.auth.user = null;
+      const authResp = await fetch("/api/auth-session", { cache: "no-store" });
+      if (authResp.ok) {
+        const authData = await authResp.json();
+        state.auth = {
+          oauthConfigured: Boolean(authData.oauthConfigured),
+          loggedIn: Boolean(authData.loggedIn),
+          user: authData.user || null,
+          semiConfigured: Boolean(authData.semiConfigured),
+          semiLoggedIn: Boolean(authData.semiLoggedIn),
+          semiUser: authData.semiUser || null,
+          merchant: authData.merchant || null,
+        };
+      }
+    } catch {
+      state.auth.loggedIn = false;
+      state.auth.user = null;
+      if (!state.auth.semiLoggedIn) state.auth.merchant = null;
+    }
     renderAuthHeader();
+    renderAll();
     showToast("已退出乡建DAO登录");
   };
 
@@ -2552,12 +2952,68 @@ function bindGlobalUI() {
   document.getElementById("semiLogoutActionBtn").onclick = async () => {
     try {
       await fetch("/api/auth-session?provider=semi", { method: "POST" });
-    } catch {}
-    state.auth.semiLoggedIn = false;
-    state.auth.semiUser = null;
+      const authResp = await fetch("/api/auth-session", { cache: "no-store" });
+      if (authResp.ok) {
+        const authData = await authResp.json();
+        state.auth = {
+          oauthConfigured: Boolean(authData.oauthConfigured),
+          loggedIn: Boolean(authData.loggedIn),
+          user: authData.user || null,
+          semiConfigured: Boolean(authData.semiConfigured),
+          semiLoggedIn: Boolean(authData.semiLoggedIn),
+          semiUser: authData.semiUser || null,
+          merchant: authData.merchant || null,
+        };
+      }
+    } catch {
+      state.auth.semiLoggedIn = false;
+      state.auth.semiUser = null;
+      if (!state.auth.loggedIn) state.auth.merchant = null;
+    }
     renderAuthHeader();
+    renderAll();
     showToast("已退出 Semi 登录");
   };
+
+  // 右上角商户身份徽章：点击直接飞往并定位自己的入驻商户
+  document.getElementById("merchantBadgeBtn")?.addEventListener("click", () => {
+    const m = state.auth?.merchant;
+    if (!m) return;
+    const stall = state.stalls.find((s) => s.id === m.id);
+    if (stall) {
+      mapRenderer?.focusMerchant(stall, { openDetail: true });
+    } else if (m.nodeId) {
+      mapRenderer?.enterNode(m.nodeId);
+    }
+  });
+
+  // 顶部全国联动检索框（搜 30 节点 / 商户 / 风物）
+  const mapSearchInput = document.getElementById("mapSearchInput");
+  const mapSearchWrap = document.getElementById("mapSearchWrap");
+  const mapSearchResults = document.getElementById("mapSearchResults");
+  mapSearchInput?.addEventListener("input", () => {
+    renderMapSearchResults(mapSearchInput.value);
+  });
+  mapSearchInput?.addEventListener("focus", () => {
+    if (mapSearchInput.value.trim()) renderMapSearchResults(mapSearchInput.value);
+  });
+  mapSearchInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && mapSearchResults) {
+      mapSearchResults.hidden = true;
+      mapSearchInput.blur();
+    } else if (e.key === "Enter" && mapSearchResults && !mapSearchResults.hidden) {
+      const firstItem = mapSearchResults.querySelector(".map-search-item");
+      if (firstItem) {
+        e.preventDefault();
+        firstItem.click();
+      }
+    }
+  });
+  document.addEventListener("click", (e) => {
+    if (mapSearchResults && !mapSearchResults.hidden && mapSearchWrap && !mapSearchWrap.contains(e.target)) {
+      mapSearchResults.hidden = true;
+    }
+  });
 
   // 右上角单一方框悬浮/点击菜单（使用原生 Popover API + 显式 source 锚定 + 渐进降级）
   const menuTrigger = document.getElementById("menuTriggerBtn");
@@ -2645,11 +3101,40 @@ function bindGlobalUI() {
     hideMenuPopover();
     openTaskModal();
   };
+  document.getElementById("taskJoinMerchantBtn")?.addEventListener("click", async () => {
+    await closeDialog("taskDialog");
+    openOnboardModal(false);
+  });
   document.getElementById("toggleNewTaskFormBtn").onclick = () => {
     const box = document.getElementById("newTaskFormBox");
     box.hidden = !box.hidden;
   };
   document.getElementById("submitNewTaskBtn").onclick = handleCreateTask;
+
+  // 设置里的「我的入驻商户」定位 / 编辑 / 注销测试商户
+  document.getElementById("locateMyMerchantBtn")?.addEventListener("click", async () => {
+    const m = state.auth?.merchant;
+    if (!m) return;
+    await closeDialog("settingsDialog");
+    const stall = state.stalls.find((s) => s.id === m.id);
+    if (stall) mapRenderer?.focusMerchant(stall, { openDetail: false });
+  });
+  document.getElementById("editMyMerchantBtn")?.addEventListener("click", async () => {
+    await closeDialog("settingsDialog");
+    openOnboardModal(false);
+  });
+  document.getElementById("resetMyMerchantBtn")?.addEventListener("click", async () => {
+    const m = state.auth?.merchant;
+    if (!m) return;
+    if (!window.confirm(`确定注销测试商户「${m.name}」并恢复为普通社区成员身份吗？`)) return;
+    const res = await postStateAction({ action: "delete_my_merchant" });
+    if (res?.ok) {
+      state.auth.merchant = null;
+      renderAuthHeader();
+      renderAll();
+      showToast(`已注销测试商户「${m.name}」，当前账号已恢复普通社区成员身份`);
+    }
+  });
 
   document.getElementById("openOrdersBtn").onclick = () => {
     hideMenuPopover();
@@ -2687,16 +3172,51 @@ function bindGlobalUI() {
     showToast("已恢复显示全部市集摊位");
   };
 
-  // 点击菜单中「摊主入驻」→ 弹出入驻二维码，扫码后进入独立表单页
+  // 点击菜单中「商户入驻」：已入驻商户直接打开资料编辑，未入驻弹出扫码立牌（可一键进电脑演示表单）
   document.getElementById("openOnboardBtn").onclick = () => {
     hideMenuPopover();
-    openQrStandeeModal("");
+    if (state.auth?.merchant) {
+      openOnboardModal(false);
+    } else {
+      openQrStandeeModal();
+    }
   };
   document.getElementById("downloadStandeeBtn").onclick = downloadStandeeImage;
   document.getElementById("jumpToOnboardBtn").onclick = async () => {
     await closeDialog("qrStandeeDialog");
-    openOnboardModal(false, state.preferredBoothId);
+    openOnboardModal(false);
   };
+  document.getElementById("onboardGoLoginBtn")?.addEventListener("click", async () => {
+    try {
+      sessionStorage.setItem("xiangji_pending_onboard", "1");
+    } catch {}
+    await closeDialog("onboardDialog");
+    renderAuthHeader();
+    openDialog("loginDialog");
+  });
+
+  // 商户入驻全国地址检索（/api/geocode）
+  const locInput = document.getElementById("fLocation");
+  document.getElementById("searchGeoBtn")?.addEventListener("click", () => {
+    searchOnboardGeo(locInput?.value || "", { silent: false });
+  });
+  locInput?.addEventListener("input", () => {
+    setSelectedGeo(null);
+    clearTimeout(geoSearchTimer);
+    const val = locInput.value.trim();
+    if (val.length >= 2) {
+      geoSearchTimer = setTimeout(() => searchOnboardGeo(val, { silent: true }), 420);
+    } else {
+      const box = document.getElementById("geoSearchResults");
+      if (box) box.hidden = true;
+    }
+  });
+  locInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      searchOnboardGeo(locInput.value, { silent: false });
+    }
+  });
 
   document.getElementById("submitStallBtn").onclick = handleSubmitStall;
   document.getElementById("addOnboardGoodBtn")?.addEventListener("click", () => {
@@ -2765,10 +3285,11 @@ function bindGlobalUI() {
 }
 
 async function init() {
-  mapRenderer = new CangErMapRenderer({
+  mapRenderer = new NationalMapRenderer({
+    mapContainer: document.getElementById("leafletMap"),
     canvas: document.getElementById("mapCanvasSurface"),
-    pinsContainer: document.getElementById("pinsLayer"),
     onSelectStall: (stallId) => openStallDetail(stallId),
+    onViewChange: (ctx) => renderMapBreadcrumb(ctx),
     calcHeat: calcEffectiveHeat,
   });
 
@@ -2776,7 +3297,7 @@ async function init() {
   updateHeaderWallet(false);
   renderAuthHeader();
 
-  // 1. 并行读取运行配置与 OAuth 登录会话状态
+  // 1. 并行读取运行配置与 OAuth 登录会话状态（含当前账号已绑定商户身份）
   try {
     const [cfgResp, authResp] = await Promise.all([
       fetch("/api/config"),
@@ -2794,18 +3315,18 @@ async function init() {
         semiConfigured: Boolean(authData.semiConfigured),
         semiLoggedIn: Boolean(authData.semiLoggedIn),
         semiUser: authData.semiUser || null,
+        merchant: authData.merchant || null,
       };
       renderAuthHeader();
     }
   } catch {}
 
-  // 2. 拉取初始共享状态
+  // 2. 拉取初始共享状态（30 个官方节点 + 300+ 商户 + 互助任务）
   await fetchServerState(true);
 
-  // 3. 解析 URL 直达路由与回调（扫码入驻 ?mode=onboard、摊位 ?stall=...、OAuth ?auth_status / ?semi_status、支付回调 ?rice_status=...）
+  // 3. 解析 URL 直达路由与回调（扫码入驻 ?mode=onboard、商户 ?stall=...、OAuth ?auth_status / ?semi_status、支付回调 ?rice_status=...）
   const qs = new URLSearchParams(window.location.search);
   const mode = qs.get("mode");
-  const boothParam = qs.get("booth") || "";
   const targetStall = qs.get("stall");
   const authStatus = qs.get("auth_status");
   const authError = qs.get("auth_error");
@@ -2821,13 +3342,23 @@ async function init() {
   const orderSummary = qs.get("order_summary") || "";
 
   if (mode === "onboard") {
-    openOnboardModal(true, boothParam);
+    openOnboardModal(true);
   } else if (targetStall) {
-    openStallDetail(targetStall);
+    const found = state.stalls.find((s) => s.id === targetStall);
+    if (found) {
+      mapRenderer?.focusMerchant(found, { openDetail: true });
+    } else {
+      openStallDetail(targetStall);
+    }
   }
 
-  const restorePendingShareDraft = () => {
+  const restorePendingFlowAfterLogin = () => {
     try {
+      if (sessionStorage.getItem("xiangji_pending_onboard") === "1") {
+        sessionStorage.removeItem("xiangji_pending_onboard");
+        setTimeout(() => openOnboardModal(false), 260);
+        return;
+      }
       const savedDraftRaw = sessionStorage.getItem("xiangji_pending_share");
       if (savedDraftRaw) {
         sessionStorage.removeItem("xiangji_pending_share");
@@ -2848,12 +3379,12 @@ async function init() {
   if (authStatus === "ok") {
     showToast(`已登录乡建DAO（${getActorName()}）`);
     window.history.replaceState({}, "", "/");
-    restorePendingShareDraft();
+    restorePendingFlowAfterLogin();
   } else if (semiStatus === "ok") {
     const semiName = state.auth.semiUser?.handle || state.auth.semiUser?.sub || "Semi 伙伴";
     showToast(`已登录 Semi 数字身份（${semiName}）`);
     window.history.replaceState({}, "", "/");
-    restorePendingShareDraft();
+    restorePendingFlowAfterLogin();
   } else if (authError) {
     const missingDesc = missingVars
       ? `（Production 环境未读到 ${missingVars.replace("client_id", "XJDAO_CLIENT_ID").replace("client_secret", "XJDAO_CLIENT_SECRET")}）`

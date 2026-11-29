@@ -13,6 +13,7 @@ import authCallbackHandler from "./api/auth-callback.js";
 import authSessionHandler from "./api/auth-session.js";
 import semiLoginHandler from "./api/semi-login.js";
 import semiCallbackHandler from "./api/semi-callback.js";
+import geocodeHandler from "./api/geocode.js";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const publicDir = join(__dirname, "public");
@@ -46,6 +47,7 @@ const routes = {
   "/auth/semi/start": semiLoginHandler,
   "/api/semi-callback": semiCallbackHandler,
   "/auth/semi/callback": semiCallbackHandler,
+  "/api/geocode": geocodeHandler,
 };
 
 function enhanceRes(res) {

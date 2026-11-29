@@ -1,6 +1,14 @@
-import { getOAuthConfig, getSemiOAuthConfig, readCookie, unsealOrderContext } from "./_store.js";
+import {
+  ensureHydrated,
+  findMerchantByOwner,
+  getCurrentSessionIdentity,
+  getOAuthConfig,
+  getSemiOAuthConfig,
+  readCookie,
+  unsealOrderContext,
+} from "./_store.js";
 
-export default function handler(req, res) {
+export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
 
   if (req.method === "POST" || req.method === "DELETE") {
@@ -38,6 +46,26 @@ export default function handler(req, res) {
   const semiSess = unsealOrderContext(readCookie(req, "xiangji_semi_session"));
   const semiLoggedIn = Boolean(semiSess?.sub);
 
+  // 查询当前已登录账号名下是否已入驻商户（普通买家为 null，入驻商户返回公开商户身份）
+  let merchant = null;
+  if (xjLoggedIn || semiLoggedIn) {
+    await ensureHydrated();
+    const identity = getCurrentSessionIdentity(req);
+    const owned = findMerchantByOwner(identity.ownerSubs);
+    if (owned) {
+      merchant = {
+        id: owned.id,
+        name: owned.name,
+        nodeId: owned.nodeId,
+        node: owned.node,
+        nodeShort: owned.nodeShort || owned.node,
+        address: owned.address || "",
+        lat: owned.lat,
+        lng: owned.lng,
+      };
+    }
+  }
+
   // 绝不向前端暴露任何 OAuth token 或 client_secret，仅返回安全显示信息
   return res.status(200).json({
     oauthConfigured: oauth.configured,
@@ -67,5 +95,6 @@ export default function handler(req, res) {
           phone: semiSess.phone || "",
         }
       : null,
+    merchant,
   });
 }

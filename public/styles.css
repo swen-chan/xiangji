@@ -123,18 +123,219 @@ body {
   overflow: hidden;
 }
 
+#leafletMap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  background: #eceae0;
+}
+
 #mapCanvasSurface {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   display: block;
+  pointer-events: none;
+  z-index: 2;
 }
 
-#pinsLayer {
+.leaflet-control-attribution {
+  background: rgba(251, 249, 243, 0.78) !important;
+  color: var(--muted) !important;
+  font-size: 10px !important;
+  padding: 2px 6px !important;
+  border-radius: 2px 0 0 0;
+}
+
+.leaflet-control-attribution a {
+  color: var(--moss-dark) !important;
+}
+
+.leaflet-custom-pin-wrap {
+  background: transparent !important;
+  border: none !important;
+  overflow: visible !important;
+}
+
+/* 全国视角：同城多节点聚合气泡（如 北京 · 9 节点） */
+.map-cluster-pin {
+  position: relative;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(38, 63, 48, 0.85);
+  background: rgba(251, 249, 243, 0.96);
+  color: var(--ink);
+  box-shadow: 0 8px 22px rgba(24, 38, 29, 0.22);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.map-cluster-pin:hover {
+  transform: translate(-50%, -54%) scale(1.08);
+  border-color: var(--amber);
+  box-shadow: 0 14px 28px rgba(154, 98, 22, 0.28);
+  background: #fffdf7;
+}
+
+.map-cluster-pin.tier-blaze {
+  border-color: #c24b24;
+  box-shadow: 0 8px 24px rgba(194, 75, 36, 0.28);
+}
+
+.map-cluster-pin.tier-hot {
+  border-color: #b5711d;
+}
+
+.cluster-badge-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cluster-name {
+  font-family: var(--serif);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--moss-dark);
+}
+
+.cluster-count {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--moss);
+  color: #fffdf8;
+}
+
+.cluster-heat-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--amber-ink);
+}
+
+.cluster-flame-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #d95a29;
+  box-shadow: 0 0 0 3px rgba(217, 90, 41, 0.22);
+}
+
+/* 官方单节点泡泡（全国独立节点 & 同城展开后的每个官方节点） */
+.map-node-pin {
+  position: relative;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px 5px 6px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(38, 63, 48, 0.78);
+  background: rgba(251, 249, 243, 0.96);
+  color: var(--ink);
+  box-shadow: 0 6px 18px rgba(24, 38, 29, 0.18);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.map-node-pin:hover {
+  transform: translate(-50%, -56%) scale(1.1);
+  border-color: var(--amber);
+  background: #fffdf7;
+  box-shadow: 0 12px 26px rgba(154, 98, 22, 0.26);
+}
+
+.map-node-pin.tier-blaze {
+  border-color: #c24b24;
+}
+
+.node-pin-logo {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  object-fit: cover;
+  border: 1px solid rgba(38, 63, 48, 0.16);
+  background: #fff;
+  flex-shrink: 0;
+}
+
+.node-pin-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.22;
+}
+
+.node-pin-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--moss-dark);
+}
+
+.node-pin-meta {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--amber-ink);
+}
+
+/* 左上角刊头下方的全国/同城/节点三级面包屑 */
+.map-breadcrumb-bar {
   position: absolute;
-  inset: 0;
-  pointer-events: none;
+  top: 66px;
+  left: 20px;
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: min(88vw, 440px);
+  padding: 5px 10px;
+  border-radius: 2px;
+  border: 1px solid rgba(38, 63, 48, 0.22);
+  background: rgba(251, 249, 243, 0.92);
+  backdrop-filter: blur(8px);
+  font-size: 12px;
+  color: var(--moss-dark);
+  box-shadow: 0 4px 14px rgba(24, 38, 29, 0.08);
+}
+
+.breadcrumb-btn {
+  padding: 2px 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border-radius: 2px;
+  border: 1px solid rgba(38, 63, 48, 0.28);
+  background: #fffdf8;
+  color: var(--moss-dark);
+}
+
+.breadcrumb-btn:hover {
+  border-color: var(--moss);
+  background: var(--moss-soft);
+}
+
+.breadcrumb-sep {
+  color: var(--muted);
+  opacity: 0.65;
+}
+
+.breadcrumb-cur {
+  font-weight: 600;
+  color: var(--ink);
 }
 
 /* 左上角浮层：乡建DAO印章与宋体「乡集」 */
@@ -254,15 +455,162 @@ body {
   gap: 8px;
 }
 
-/* 主视角顶部居中浮层：缘分盲盒（与刊头、菜单保持一致的宣纸方框美学） */
-.floating-blindbox-btn {
+/* 主视角顶部居中浮层：全国联动检索 + 缘分盲盒 */
+.top-center-dock {
   position: absolute;
   top: 18px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 25;
+  z-index: 26;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  max-width: min(56vw, 460px);
+}
+
+.map-search-wrap {
+  position: relative;
+  width: clamp(190px, 28vw, 310px);
+}
+
+.map-search-input {
+  width: 100%;
   height: 40px;
-  padding: 0 16px;
+  padding: 0 12px;
+  border-radius: 2px;
+  border: 1px solid rgba(38, 63, 48, 0.28);
+  background: rgba(251, 249, 243, 0.94);
+  backdrop-filter: blur(8px);
+  color: var(--ink);
+  font-size: 13px;
+  box-shadow: 0 6px 18px rgba(24, 38, 29, 0.08);
+}
+
+.map-search-input:focus {
+  outline: none;
+  border-color: var(--moss);
+  background: #fffdf8;
+}
+
+.map-search-results,
+.geo-search-results {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  right: 0;
+  z-index: 60;
+  max-height: 290px;
+  overflow-y: auto;
+  border-radius: 4px;
+  border: 1px solid var(--moss-dark);
+  background: var(--surface);
+  box-shadow: 0 14px 32px rgba(20, 32, 24, 0.2);
+}
+
+.geo-search-results {
+  position: relative;
+  top: 0;
+  margin-top: 6px;
+  max-height: 210px;
+}
+
+.search-result-item,
+.map-search-item,
+.geo-result-item {
+  width: 100%;
+  border: none;
+  border-radius: 0;
+  border-bottom: 1px solid rgba(203, 196, 178, 0.5);
+  background: transparent;
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.geo-result-item {
+  flex-direction: column;
+  gap: 2px;
+}
+
+.geo-result-item strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--moss-dark);
+}
+
+.geo-result-item span {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.search-result-item:last-child,
+.map-search-item:last-child,
+.geo-result-item:last-child {
+  border-bottom: none;
+}
+
+.search-result-item:hover,
+.map-search-item:hover,
+.geo-result-item:hover {
+  background: var(--paper-deep);
+}
+
+.search-item-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.search-item-body strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--moss-dark);
+}
+
+.search-item-sub,
+.search-result-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-kind-tag,
+.search-result-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--amber-soft);
+  color: var(--amber-ink);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.search-kind-tag.kind-node,
+.search-result-tag.node {
+  background: var(--moss-soft);
+  color: var(--moss-dark);
+}
+
+.search-empty,
+.geo-result-empty {
+  padding: 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.floating-blindbox-btn {
+  height: 40px;
+  padding: 0 14px;
   border-radius: 2px;
   border: 1px solid rgba(154, 98, 22, 0.48);
   background: rgba(251, 249, 243, 0.94);
@@ -274,7 +622,9 @@ body {
   letter-spacing: 0.08em;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
   box-shadow: 0 6px 18px rgba(24, 38, 29, 0.1);
   transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -283,11 +633,71 @@ body {
   background: #fffdf6;
   border-color: var(--amber);
   box-shadow: 0 10px 24px rgba(154, 98, 22, 0.18);
-  transform: translateX(-50%) translateY(-1px);
+  transform: translateY(-1px);
 }
 
 .floating-blindbox-btn:active {
-  transform: translateX(-50%) translateY(0);
+  transform: translateY(0);
+}
+
+/* 右上角已入驻商户专属身份徽章 */
+.square-merchant-badge {
+  height: 40px;
+  padding: 0 11px;
+  border-radius: 2px;
+  border: 1px solid var(--amber);
+  background: rgba(244, 232, 205, 0.95);
+  backdrop-filter: blur(8px);
+  color: var(--amber-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 190px;
+  box-shadow: 0 6px 18px rgba(154, 98, 22, 0.14);
+}
+
+.square-merchant-badge:hover {
+  background: #f8eed7;
+  border-color: var(--amber-hover);
+}
+
+.merchant-pill-tag {
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: var(--amber);
+  color: #fffdf8;
+  flex-shrink: 0;
+}
+
+#merchantBadgeName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.locked-merchant-field {
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(53, 84, 65, 0.28);
+  background: rgba(255, 253, 248, 0.85);
+  color: var(--moss-dark);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.owned-dot {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--amber);
+  border: 2px solid #fffdf9;
+  box-shadow: 0 2px 6px rgba(154, 98, 22, 0.45);
 }
 
 .square-auth-btn,
@@ -572,10 +982,10 @@ button.soft-gold:hover {
   border-color: #d2b37c;
 }
 
-/* 5.8 秒自动淡出任务广播胶囊（置于顶部缘分盲盒下方，移动端置于角标下方） */
+/* 5.8 秒自动淡出任务广播胶囊（置于地图底部居中，完全避开顶部搜索栏与面包屑） */
 .task-broadcast-slot {
   position: absolute;
-  top: 66px;
+  bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 24;
@@ -2116,32 +2526,69 @@ code {
   .corner-controls {
     top: 12px;
     right: 12px;
-    gap: 6px;
+    gap: 5px;
+  }
+  .square-merchant-badge {
+    height: 36px;
+    padding: 0 8px;
+    max-width: 118px;
+    font-size: 11.5px;
+  }
+  .top-center-dock {
+    top: 56px;
+    left: 12px;
+    right: 12px;
+    transform: none;
+    max-width: none;
+  }
+  .map-search-wrap {
+    flex: 1;
+    width: auto;
+  }
+  .map-search-input {
+    height: 36px;
+    font-size: 12.5px;
   }
   .floating-blindbox-btn {
-    top: auto;
-    bottom: 20px;
-    left: auto;
-    right: 14px;
-    transform: none;
-    height: 38px;
-    padding: 0 13px;
-    font-size: 12.5px;
-  }
-  .floating-blindbox-btn:hover,
-  .floating-blindbox-btn:active {
-    transform: none;
-  }
-  .square-auth-btn,
-  .square-menu-btn,
-  .square-session-box {
     height: 36px;
     padding: 0 10px;
-    font-size: 12.5px;
+    font-size: 12px;
+  }
+  .map-breadcrumb-bar {
+    top: 98px;
+    left: 12px;
+    right: 12px;
+    max-width: none;
+    font-size: 11.5px;
   }
   .task-broadcast-slot {
-    top: 56px;
+    bottom: 18px;
+    top: auto;
     width: min(94%, 400px);
+  }
+  .map-cluster-pin {
+    padding: 4px 8px;
+  }
+  .cluster-name {
+    font-size: 11.5px;
+  }
+  .cluster-count,
+  .cluster-heat-row {
+    font-size: 9.5px;
+  }
+  .map-node-pin {
+    padding: 4px 7px;
+    gap: 5px;
+  }
+  .node-pin-logo {
+    width: 18px;
+    height: 18px;
+  }
+  .node-pin-name {
+    font-size: 11px;
+  }
+  .node-pin-meta {
+    font-size: 9.5px;
   }
   .fav-filter-banner {
     top: 56px;

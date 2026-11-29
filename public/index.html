@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>乡集 · 大理乡建市集活地图</title>
-  <meta name="description" content="乡集是大理乡建市集活地图，汇集 10 个摊位与 22 件风物，连接乡建数字身份、稻米交易、社区互助和线上线下互动。" />
+  <title>乡集 · 全国乡建节点与商户资产活地图</title>
+  <meta name="description" content="乡集是连接全国 30 个乡建DAO官方节点与在地商户的活地图，集风物、连伙伴，支持稻米交易、社区互助与全国热力联动检索。" />
   <link rel="icon" type="image/png" href="/art/xjdao-logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -173,26 +174,47 @@
       <!-- 主界面 3 秒自动淡出任务广播槽 -->
       <div class="task-broadcast-slot" id="broadcastSlot" aria-live="polite"></div>
 
-      <!-- 真实地理底图画布 + 摊位互动层 -->
+      <!-- 真实全国交互地图（Leaflet）+ 透明热力/粒子叠加画布 -->
+      <div id="leafletMap" aria-label="全国乡建节点与商户热力活地图"></div>
       <canvas id="mapCanvasSurface"></canvas>
-      <div id="pinsLayer"></div>
 
       <!-- 左上角浮层：纯粹乡建DAO印章与《乡集》刊头 -->
       <header class="corner-brand">
-        <a class="dao-logo-link" href="https://xjdao.net" target="_blank" rel="noopener noreferrer" title="乡建DAO社区">
+        <a class="dao-logo-link" href="https://xjdao.xyz" target="_blank" rel="noopener noreferrer" title="乡建DAO官网">
           <img class="dao-logo-img" src="/art/xjdao-logo.png" alt="乡建DAO" width="34" height="34" fetchpriority="high" />
         </a>
         <h1 id="appTitle" tabindex="-1">乡集</h1>
       </header>
 
-      <!-- 主视角顶部居中浮层：缘分盲盒（不知道逛哪家时随手一抽） -->
-      <button type="button" class="floating-blindbox-btn" id="blindBoxBtn" title="不知道先逛哪家？抽一家今日有缘摊位">
-        <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-lot"></use></svg>
-        <span>缘分盲盒</span>
-      </button>
+      <!-- 左上角刊头下方：全国 / 城市集群 / 单节点 三级视图面包屑 -->
+      <div class="map-breadcrumb-bar" id="mapBreadcrumbBar" aria-live="polite"></div>
 
-      <!-- 右上角浮层：统一身份登录入口（支持乡建DAO & Semi）+ 单一方框悬浮菜单 -->
+      <!-- 主视角顶部居中浮层：全国联动检索 + 缘分盲盒 -->
+      <div class="top-center-dock">
+        <div class="map-search-wrap" id="mapSearchWrap">
+          <input
+            type="search"
+            id="mapSearchInput"
+            class="map-search-input"
+            placeholder="搜全国 30 节点、商户或风物（如：南山荔枝、北京）"
+            autocomplete="off"
+            aria-label="搜索全国节点、商户或风物"
+          />
+          <div class="map-search-results" id="mapSearchResults" hidden role="listbox" aria-label="地图检索结果"></div>
+        </div>
+        <button type="button" class="floating-blindbox-btn" id="blindBoxBtn" title="不知道先逛哪家？随手抽一家全国有缘商户">
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-lot"></use></svg>
+          <span>缘分盲盒</span>
+        </button>
+      </div>
+
+      <!-- 右上角浮层：商户身份徽章（仅已入驻商户显示）+ 统一身份登录入口 + 单一方框悬浮菜单 -->
       <div class="corner-controls">
+        <button type="button" class="square-merchant-badge" id="merchantBadgeBtn" hidden title="点击飞跃查看我的入驻商户">
+          <span class="merchant-pill-tag">商户</span>
+          <span id="merchantBadgeName"></span>
+        </button>
+
         <button type="button" class="square-auth-btn" id="accountBtn">
           <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-user"></use></svg>
           <span id="accountBtnText">登录</span>
@@ -209,10 +231,10 @@
           <span>市集目录</span>
         </button>
 
-        <nav id="marketMenuPopover" popover="auto" class="square-menu-panel" aria-label="市集功能目录">
+        <nav id="marketMenuPopover" popover="auto" class="square-menu-panel" aria-label="功能目录">
           <button type="button" class="square-menu-item" id="openOnboardBtn">
             <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-plus"></use></svg>
-            <span class="menu-item-label">摊主入驻</span>
+            <span class="menu-item-label" id="menuOnboardLabel">商户入驻</span>
             <span class="menu-item-meta">扫码</span>
           </button>
           <button type="button" class="square-menu-item" id="openTasksBtn">
@@ -272,36 +294,39 @@
     </div>
 
     <div class="task-toolbar-row">
-      <span class="meta">新发布的任务将在主地图顶部弹出广播提示，并定时轮播</span>
-      <button type="button" class="primary" id="toggleNewTaskFormBtn">
-        <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-plus"></use></svg>
-        <span>发布摊位任务</span>
-      </button>
+      <span class="meta" id="taskToolbarHint">仅已入驻商户可发布任务；社区成员可随时接单赚 🌾</span>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="text-link-btn" id="taskJoinMerchantBtn" hidden>成为入驻商户 →</button>
+        <button type="button" class="primary" id="toggleNewTaskFormBtn" hidden>
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-plus"></use></svg>
+          <span>发布商户任务</span>
+        </button>
+      </div>
     </div>
 
     <div id="newTaskFormBox" class="tinted-panel dialog-form-container" hidden>
       <div class="form-row-2">
         <div class="form-group">
-          <label for="taskStallSelect">发起摊位</label>
-          <select id="taskStallSelect"></select>
+          <label>发起商户（已自动绑定你的商户身份）</label>
+          <div class="locked-merchant-field" id="taskLockedMerchantName">-</div>
         </div>
         <div class="form-group">
-          <label for="taskRewardInput">任务答谢稻米（粒）</label>
-          <input type="number" id="taskRewardInput" min="1" max="15" value="4" />
+          <label for="taskRewardInput">任务答谢（🌾）</label>
+          <input type="number" id="taskRewardInput" min="1" max="20" value="5" />
         </div>
       </div>
       <div class="form-group">
-        <label for="taskTitleInput">需要大家搭把手的事</label>
-        <input id="taskTitleInput" placeholder="例如：帮忙看摊 10 分钟，我去接桶苍山泉水煮茶" />
+        <label for="taskTitleInput">需要社区伙伴搭把手的事</label>
+        <input id="taskTitleInput" placeholder="例如：帮忙打包今早采摘的南山荔枝礼盒并贴溯源签" />
       </div>
       <div class="form-group">
-        <label for="taskPerkInput">线下人情回馈（选填）</label>
-        <input id="taskPerkInput" placeholder="例如：回来请喝一杯热烤茶 / 赠手作小书签" />
+        <label for="taskPerkInput">人情回馈（选填）</label>
+        <input id="taskPerkInput" placeholder="例如：现场回赠一盒现摘南山荔枝试吃" />
       </div>
       <div class="actions-row">
         <button type="button" class="gold" id="submitNewTaskBtn">
           <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-megaphone"></use></svg>
-          <span>立即发布任务并广播</span>
+          <span>立即发布任务并全网广播</span>
         </button>
       </div>
     </div>
@@ -337,32 +362,37 @@
     </div>
   </dialog>
 
-  <!-- 4. 摊主入驻 + 直连个人钱包配置 + 纯本地宣纸风物海报 -->
+  <!-- 4. 商户入驻 + 全国节点归属 + 全国地址检索定位 + 宣纸风物海报 -->
   <dialog class="modal-dialog" id="onboardDialog" closedby="any" aria-labelledby="onboardDialogTitle">
     <div class="dialog-head">
       <div>
-        <h1 id="onboardDialogTitle">摊主入驻</h1>
-        <p class="dialog-sub" id="onboardSubHint">一键上架集市展位并生成专属宣纸海报</p>
+        <h1 id="onboardDialogTitle">商户入驻</h1>
+        <p class="dialog-sub" id="onboardSubHint">加入全国乡建DAO节点，精准落点地图并生成专属宣纸海报</p>
       </div>
       <button type="button" data-close="onboardDialog">返回地图</button>
+    </div>
+
+    <div id="onboardLoginGate" class="share-notice-box warn" style="margin-top:12px;" hidden>
+      <div>商户入驻需先登录乡建DAO或 Semi 账号，入驻后即可点亮商户身份并发布互助任务。</div>
+      <div><button type="button" class="primary" id="onboardGoLoginBtn" style="padding:6px 12px;font-size:12.5px;">先去登录账号 →</button></div>
     </div>
 
     <div class="dialog-form-container">
       <div class="form-row-2">
         <div class="form-group">
-          <label for="fName">摊位名称 *</label>
-          <input id="fName" placeholder="例如：喜洲古法红糖小铺" autofocus />
+          <label for="fName">商户名称 *</label>
+          <input id="fName" placeholder="例如：西丽荔韵农社" autofocus />
         </div>
         <div class="form-group">
-          <label for="fOwner">摊主称呼</label>
+          <label for="fOwner">主理人称呼</label>
           <input id="fOwner" placeholder="例如：阿鹏" />
         </div>
       </div>
 
       <div class="form-row-2">
         <div class="form-group">
-          <label for="fNode">所属乡建节点 / 来源地 *</label>
-          <input id="fNode" placeholder="例如：大理·喜洲生态互助社" />
+          <label for="fNodeId">加入全国乡建节点 *</label>
+          <select id="fNodeId"></select>
         </div>
         <div class="form-group">
           <label for="fCat">风物品类</label>
@@ -375,8 +405,13 @@
       </div>
 
       <div class="form-group">
-        <label for="fLocation">所在位置 / 详细地址（选填）</label>
-        <input id="fLocation" placeholder="例如：云南省大理市喜洲镇四方街口（后续支持全国节点地图检索定位）" />
+        <label for="fLocation">商户所在地址（全国检索落点）*</label>
+        <div class="inline-input-row">
+          <input id="fLocation" placeholder="输入地址搜索定位，例如：广东省深圳市南山区西丽荔枝林" autocomplete="off" />
+          <button type="button" id="searchGeoBtn" style="flex-shrink:0;white-space:nowrap;">搜索定位</button>
+        </div>
+        <div class="geo-search-results" id="geoSearchResults" hidden></div>
+        <div class="form-hint" id="selectedGeoHint">输入全国任意地点后点「搜索定位」或从联想列表中选择，即自动获取地图坐标。</div>
       </div>
 
       <div class="form-group">
@@ -554,6 +589,20 @@
       </button>
     </div>
 
+    <section class="settings-section" id="myMerchantSettingsSection" aria-labelledby="myMerchantSettingsTitle" hidden>
+      <div class="settings-section-head">
+        <div>
+          <h2 id="myMerchantSettingsTitle">我的入驻商户</h2>
+          <p class="meta" id="myMerchantSettingsMeta"></p>
+        </div>
+      </div>
+      <div class="actions-row" style="margin-top:10px;">
+        <button type="button" id="locateMyMerchantBtn">在地图查看我的商户</button>
+        <button type="button" id="editMyMerchantBtn">编辑商户资料</button>
+        <button type="button" class="danger" id="resetMyMerchantBtn">注销测试商户</button>
+      </div>
+    </section>
+
     <section class="settings-section" aria-labelledby="shippingSettingsTitle">
       <div class="settings-section-head">
         <div>
@@ -640,6 +689,7 @@
     </div>
   </dialog>
 
+  <script src="/vendor/leaflet/leaflet.js"></script>
   <script type="module" src="/js/app.js"></script>
 </body>
 </html>

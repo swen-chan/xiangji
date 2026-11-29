@@ -1,4 +1,4 @@
-import { getOAuthConfig, getRedisConfig } from "./_store.js";
+import { getOAuthConfig, getRedisConfig, getSemiOAuthConfig } from "./_store.js";
 
 export default function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -7,6 +7,7 @@ export default function handler(req, res) {
   const publicOrigin = (process.env.PUBLIC_SITE_URL || "https://xiangjizhi.vercel.app").replace(/\/$/, "");
   const configured = Boolean(process.env.RICE_PAYMENT_KEY);
   const oauth = getOAuthConfig();
+  const semi = getSemiOAuthConfig();
   const redis = getRedisConfig();
 
   res.status(200).json({
@@ -14,6 +15,9 @@ export default function handler(req, res) {
     oauthConfigured: oauth.configured,
     hasOAuthClientId: oauth.hasClientId,
     hasOAuthClientSecret: oauth.hasClientSecret,
+    semiConfigured: semi.configured,
+    hasSemiClientId: semi.hasClientId,
+    hasSemiClientSecret: semi.hasClientSecret,
     redisConfigured: redis.enabled,
     vercelEnv: process.env.VERCEL_ENV || "local",
     hasDefaultKey: configured,

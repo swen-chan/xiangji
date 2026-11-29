@@ -5,18 +5,18 @@
 import { ico, resolveStallIconName } from "./icons.js";
 
 export const DEFAULT_BOOTH_SLOTS = [
-  { boothId: "A01", x: 16.0, y: 31.0 },
-  { boothId: "A02", x: 39.0, y: 27.0 },
-  { boothId: "B02", x: 63.0, y: 28.0 },
-  { boothId: "A03", x: 84.0, y: 33.0 },
-  { boothId: "B01", x: 24.0, y: 52.0 },
-  { boothId: "B03", x: 49.0, y: 49.0 },
-  { boothId: "B04", x: 74.0, y: 51.0 },
-  { boothId: "A04", x: 88.0, y: 49.0 },
-  { boothId: "C01", x: 19.0, y: 72.0 },
-  { boothId: "C03", x: 48.0, y: 71.0 },
-  { boothId: "C02", x: 78.0, y: 70.0 },
-  { boothId: "C04", x: 64.0, y: 73.0 },
+  { boothId: "A02", x: 36.0, y: 22.0 },
+  { boothId: "A03", x: 68.0, y: 21.0 },
+  { boothId: "A01", x: 24.0, y: 37.0 },
+  { boothId: "B02", x: 50.0, y: 34.0 },
+  { boothId: "A04", x: 52.0, y: 20.0 },
+  { boothId: "B01", x: 21.0, y: 56.0 },
+  { boothId: "B03", x: 42.0, y: 50.0 },
+  { boothId: "B04", x: 65.0, y: 47.0 },
+  { boothId: "C01", x: 31.0, y: 74.0 },
+  { boothId: "C03", x: 55.0, y: 69.0 },
+  { boothId: "C02", x: 78.0, y: 66.0 },
+  { boothId: "C04", x: 76.0, y: 80.0 },
 ];
 
 function lerp(a, b, t) {
@@ -198,20 +198,21 @@ export class CangErMapRenderer {
         flameScaleEl.style.transform = `scale(${flameScale.toFixed(2)})`;
       }
 
-      // 摊位图标：优先显示摊主上传的风物照片，缺省回退到统一线宽矢量纹章
+      // 摊位图标：优先显示直观的商品实拍近景缩略图（thumb），回退摊位 photo 或矢量纹章
       const iconWrap = el.querySelector(".lantern-icon");
-      const photoKey = s.photo ? `photo:${s.photo.length}:${s.photo.slice(-24)}` : `ico:${resolveStallIconName(s)}`;
+      const thumbSrc = s.thumb || s.photo || "";
+      const photoKey = thumbSrc ? `photo:${thumbSrc.length}:${thumbSrc.slice(-24)}` : `ico:${resolveStallIconName(s)}`;
       if (iconWrap && iconWrap.dataset.key !== photoKey) {
         iconWrap.dataset.key = photoKey;
-        lantern.classList.toggle("has-photo", Boolean(s.photo));
-        if (s.photo) {
+        lantern.classList.toggle("has-photo", Boolean(thumbSrc));
+        if (thumbSrc) {
           iconWrap.innerHTML = "";
           const img = document.createElement("img");
           img.className = "lantern-photo";
-          img.src = s.photo;
+          img.src = thumbSrc;
           img.alt = "";
-          img.width = 50;
-          img.height = 50;
+          img.width = 70;
+          img.height = 70;
           img.decoding = "async";
           iconWrap.appendChild(img);
         } else {
@@ -423,270 +424,426 @@ export class CangErMapRenderer {
     const mx = dx * 0.45;
     const my = dy * 0.35;
 
-    // 1. 苍山十九峰三重远山轮廓（顶部约 28%，淡青黛叠加宣纸质感）
-    const ridges = [
-      {
-        baseY: h * 0.145,
-        amp: h * 0.045,
-        freq: 2.2,
-        phase: 0.4,
-        fill: "rgba(155, 178, 161, 0.44)",
-        stroke: "rgba(92, 122, 102, 0.24)",
-        pxScale: 0.4,
-      },
-      {
-        baseY: h * 0.195,
-        amp: h * 0.036,
-        freq: 2.7,
-        phase: 1.5,
-        fill: "rgba(176, 196, 179, 0.36)",
-        stroke: "rgba(92, 122, 102, 0.2)",
-        pxScale: 0.65,
-      },
-      {
-        baseY: h * 0.245,
-        amp: h * 0.026,
-        freq: 3.1,
-        phase: 2.6,
-        fill: "rgba(198, 214, 199, 0.3)",
-        stroke: "rgba(92, 122, 102, 0.16)",
-        pxScale: 0.9,
-      },
-    ];
-
-    ridges.forEach((rg) => {
-      const rxOff = mx * rg.pxScale;
-      const ryOff = my * rg.pxScale;
-      ctx.beginPath();
-      ctx.moveTo(-24, 0);
-      ctx.lineTo(w + 24, 0);
-      for (let x = w + 24; x >= -24; x -= 18) {
-        const nx = x / w;
-        const crest =
-          Math.sin(nx * Math.PI * rg.freq + rg.phase) * rg.amp +
-          Math.cos(nx * Math.PI * (rg.freq + 1.4) + rg.phase * 0.7) * (rg.amp * 0.42);
-        ctx.lineTo(x, rg.baseY + crest + ryOff);
-      }
-      ctx.closePath();
-      ctx.fillStyle = rg.fill;
-      ctx.fill();
-
-      ctx.beginPath();
-      for (let x = -24; x <= w + 24; x += 18) {
-        const nx = x / w;
-        const crest =
-          Math.sin(nx * Math.PI * rg.freq + rg.phase) * rg.amp +
-          Math.cos(nx * Math.PI * (rg.freq + 1.4) + rg.phase * 0.7) * (rg.amp * 0.42);
-        const y = rg.baseY + crest + ryOff;
-        if (x === -24) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.strokeStyle = rg.stroke;
-      ctx.lineWidth = 1.1;
-      ctx.stroke();
-    });
-
-    // 2. 飘动玉带云
-    const clouds = [
-      { xRatio: 0.26, yRatio: 0.14, rx: w * 0.19, ry: 12, speed: 0.25 },
-      { xRatio: 0.62, yRatio: 0.175, rx: w * 0.22, ry: 13, speed: 0.2 },
-      { xRatio: 0.45, yRatio: 0.11, rx: w * 0.14, ry: 9, speed: 0.3 },
-    ];
-    clouds.forEach((c, idx) => {
-      const drift = Math.sin(time * c.speed + idx * 1.9) * 18;
-      const cx = w * c.xRatio + drift + mx * 0.7;
-      const cy = h * c.yRatio + my * 0.5;
-      ctx.fillStyle = "rgba(253, 251, 244, 0.56)";
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, c.rx, c.ry, -0.02, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
-    // 2.5 大理坝子梯田田野与等高线村落聚落（充盈田野留白）
-    const fields = [
-      { cx: 0.14, cy: 0.41, rx: w * 0.16, ry: h * 0.11, rot: -0.12, fill: "rgba(216, 224, 198, 0.36)" },
-      { cx: 0.43, cy: 0.36, rx: w * 0.19, ry: h * 0.10, rot: 0.08, fill: "rgba(232, 222, 192, 0.42)" },
-      { cx: 0.78, cy: 0.41, rx: w * 0.18, ry: h * 0.11, rot: -0.09, fill: "rgba(206, 219, 192, 0.34)" },
-      { cx: 0.27, cy: 0.65, rx: w * 0.18, ry: h * 0.10, rot: 0.10, fill: "rgba(219, 226, 200, 0.34)" },
-      { cx: 0.67, cy: 0.63, rx: w * 0.20, ry: h * 0.11, rot: -0.07, fill: "rgba(230, 220, 188, 0.38)" },
-    ];
-    fields.forEach((f, idx) => {
-      ctx.save();
-      ctx.beginPath();
-      ctx.ellipse(
-        w * f.cx + dx * 0.32,
-        h * f.cy + dy * 0.32,
-        f.rx,
-        f.ry,
-        f.rot,
-        0,
-        Math.PI * 2
-      );
-      ctx.fillStyle = f.fill;
-      ctx.fill();
-      ctx.strokeStyle = "rgba(155, 162, 134, 0.18)";
-      ctx.lineWidth = 1;
-      ctx.stroke();
-
-      // 田埂柔弧梯田纹理线
-      ctx.beginPath();
-      ctx.ellipse(
-        w * f.cx + dx * 0.32,
-        h * f.cy + dy * 0.32 + (idx % 2 === 0 ? 4 : -4),
-        f.rx * 0.72,
-        f.ry * 0.64,
-        f.rot,
-        0.15,
-        Math.PI - 0.15
-      );
-      ctx.strokeStyle = "rgba(166, 168, 138, 0.22)";
-      ctx.stroke();
-      ctx.restore();
-    });
-
-    // 2.8 大理市集村道树冠点景（山麓、路口错落草木）
-    const trees = [
-      [0.07, 0.29, 11], [0.09, 0.32, 8], [0.27, 0.24, 10],
-      [0.52, 0.24, 12], [0.54, 0.27, 8], [0.73, 0.26, 10],
-      [0.92, 0.29, 11], [0.11, 0.62, 10], [0.36, 0.42, 9],
-      [0.61, 0.43, 10], [0.89, 0.61, 11], [0.34, 0.78, 9],
-      [0.63, 0.79, 10],
-    ];
-    trees.forEach(([tx, ty, tr], idx) => {
-      const px = w * tx + dx * 0.52;
-      const py = h * ty + dy * 0.52;
-      ctx.fillStyle = idx % 2 === 0 ? "rgba(108, 138, 112, 0.28)" : "rgba(136, 158, 116, 0.26)";
-      ctx.beginPath();
-      ctx.arc(px, py, tr, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "rgba(86, 118, 92, 0.22)";
-      ctx.beginPath();
-      ctx.arc(px - tr * 0.28, py - tr * 0.2, tr * 0.58, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
-    // 3. 茶马古道与苍山溪径（串联 3 排摊位的蜿蜒石径 + 南北漫行小径）
+    // 1. 真实方位（上北下南·左西右东）：东岸海东丘陵底色衬托洱海东缘
     ctx.save();
-    ctx.lineCap = "round";
+    const haidongGrad = ctx.createLinearGradient(w * 0.82, 0, w, 0);
+    haidongGrad.addColorStop(0, "rgba(232, 224, 203, 0)");
+    haidongGrad.addColorStop(1, "rgba(218, 212, 190, 0.52)");
+    ctx.fillStyle = haidongGrad;
+    ctx.fillRect(w * 0.8, 0, w * 0.22, h);
 
-    // 主茶马古道弧线
-    ctx.strokeStyle = "rgba(182, 174, 152, 0.52)";
-    ctx.lineWidth = 9;
-    ctx.beginPath();
-    ctx.moveTo(w * 0.08 + dx * 0.6, h * 0.62 + dy * 0.6);
-    ctx.bezierCurveTo(
-      w * 0.32 + dx * 0.7,
-      h * 0.54 + dy * 0.7,
-      w * 0.62 + dx * 0.7,
-      h * 0.58 + dy * 0.7,
-      w * 0.88 + dx * 0.6,
-      h * 0.54 + dy * 0.6
-    );
-    ctx.stroke();
-
-    ctx.strokeStyle = "rgba(132, 126, 108, 0.36)";
-    ctx.lineWidth = 1.2;
-    ctx.setLineDash([7, 8]);
-    ctx.beginPath();
-    ctx.moveTo(w * 0.08 + dx * 0.6, h * 0.62 + dy * 0.6);
-    ctx.bezierCurveTo(
-      w * 0.32 + dx * 0.7,
-      h * 0.54 + dy * 0.7,
-      w * 0.62 + dx * 0.7,
-      h * 0.58 + dy * 0.7,
-      w * 0.88 + dx * 0.6,
-      h * 0.54 + dy * 0.6
-    );
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // 山脚流向洱海的婉约田野溪径
-    const trails = [
-      [
-        [0.49, 0.25],
-        [0.45, 0.48],
-        [0.48, 0.65],
-        [0.51, 0.83],
-      ],
-      [
-        [0.74, 0.28],
-        [0.72, 0.47],
-        [0.67, 0.64],
-        [0.63, 0.82],
-      ],
-      [
-        [0.24, 0.32],
-        [0.29, 0.52],
-        [0.34, 0.68],
-        [0.35, 0.83],
-      ],
-    ];
-    ctx.strokeStyle = "rgba(176, 170, 148, 0.42)";
-    ctx.lineWidth = 4.5;
-    trails.forEach((pts) => {
+    // 海东浅丘等高线（东缘）
+    ctx.strokeStyle = "rgba(154, 150, 128, 0.22)";
+    ctx.lineWidth = 1.1;
+    [0.91, 0.95].forEach((xr, idx) => {
       ctx.beginPath();
-      ctx.moveTo(pts[0][0] * w + dx * 0.65, pts[0][1] * h + dy * 0.65);
-      ctx.bezierCurveTo(
-        pts[1][0] * w + dx * 0.7,
-        pts[1][1] * h + dy * 0.7,
-        pts[2][0] * w + dx * 0.7,
-        pts[2][1] * h + dy * 0.7,
-        pts[3][0] * w + dx * 0.65,
-        pts[3][1] * h + dy * 0.65
-      );
+      for (let y = -16; y <= h + 16; y += 20) {
+        const ny = y / h;
+        const xOff = Math.sin(ny * Math.PI * 3.2 + idx * 1.1) * (w * 0.018);
+        const px = w * xr + xOff + mx * 0.4;
+        if (y === -16) ctx.moveTo(px, y);
+        else ctx.lineTo(px, y);
+      }
       ctx.stroke();
     });
     ctx.restore();
 
-    // 4. 洱海烟波（底部约 18%，温润青蓝浅湾与轻柔日光微澜）
-    const waterTopY = h * 0.82 + dy * 0.35;
-    const waterGrad = ctx.createLinearGradient(0, waterTopY, 0, h);
-    waterGrad.addColorStop(0, "#c7dae0");
-    waterGrad.addColorStop(1, "#b6cbd3");
+    // 2. 东侧（右侧）：真实耳形洱海（南北纵贯，北阔、中腰微收、南腹饱满）
+    const erhaiOx = mx * 0.55;
+    const erhaiOy = my * 0.55;
+    const traceErhaiOutline = (expand = 0) => {
+      const s = (rx, ry) => [w * rx + erhaiOx, h * ry + erhaiOy];
+      // 从北端双廊湾顺时针勾勒真实“人耳”轮廓
+      const [sx, sy] = s(0.69, 0.045 - expand * 0.015);
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      // 东北上关—挖色弧线
+      ctx.bezierCurveTo(
+        w * (0.83 + expand * 0.02) + erhaiOx,
+        h * 0.04 + erhaiOy,
+        w * (0.91 + expand * 0.025) + erhaiOx,
+        h * 0.14 + erhaiOy,
+        w * (0.885 + expand * 0.02) + erhaiOx,
+        h * 0.28 + erhaiOy
+      );
+      // 东岸双廊—挖色微收中腰
+      ctx.bezierCurveTo(
+        w * (0.86 + expand * 0.02) + erhaiOx,
+        h * 0.39 + erhaiOy,
+        w * (0.835 + expand * 0.02) + erhaiOx,
+        h * 0.45 + erhaiOy,
+        w * (0.88 + expand * 0.022) + erhaiOx,
+        h * 0.56 + erhaiOy
+      );
+      // 东南海东—下关宽阔南耳垂
+      ctx.bezierCurveTo(
+        w * (0.94 + expand * 0.025) + erhaiOx,
+        h * 0.72 + erhaiOy,
+        w * (0.91 + expand * 0.02) + erhaiOx,
+        h * 0.90 + erhaiOy,
+        w * (0.79 + expand * 0.01) + erhaiOx,
+        h * (0.955 + expand * 0.015) + erhaiOy
+      );
+      // 南端龙龛—下关湾折回西岸
+      ctx.bezierCurveTo(
+        w * 0.67 + erhaiOx,
+        h * (0.96 + expand * 0.015) + erhaiOy,
+        w * (0.58 - expand * 0.02) + erhaiOx,
+        h * 0.87 + erhaiOy,
+        w * (0.61 - expand * 0.02) + erhaiOx,
+        h * 0.73 + erhaiOy
+      );
+      // 西岸龙龛—才村半岛弧湾
+      ctx.bezierCurveTo(
+        w * (0.64 - expand * 0.02) + erhaiOx,
+        h * 0.61 + erhaiOy,
+        w * (0.635 - expand * 0.02) + erhaiOx,
+        h * 0.51 + erhaiOy,
+        w * (0.585 - expand * 0.02) + erhaiOx,
+        h * 0.40 + erhaiOy
+      );
+      // 磻溪湾—喜洲舌状岬角回北湾
+      ctx.bezierCurveTo(
+        w * (0.545 - expand * 0.02) + erhaiOx,
+        h * 0.29 + erhaiOy,
+        w * (0.57 - expand * 0.02) + erhaiOx,
+        h * 0.10 + erhaiOy,
+        sx,
+        sy
+      );
+      ctx.closePath();
+    };
 
-    ctx.beginPath();
-    ctx.moveTo(-20, h + 10);
-    for (let x = -20; x <= w + 20; x += 22) {
-      const wave =
-        Math.sin(x * 0.012 + time * 0.9) * 4.5 +
-        Math.cos(x * 0.021 - time * 0.55) * 2.5;
-      ctx.lineTo(x, waterTopY + wave);
-    }
-    ctx.lineTo(w + 20, h + 10);
-    ctx.closePath();
-    ctx.fillStyle = waterGrad;
+    // 浅滩浅沙外晕
+    traceErhaiOutline(0.55);
+    ctx.fillStyle = "rgba(233, 236, 224, 0.85)";
     ctx.fill();
 
-    // 柔和岸线浅沙晕边
-    ctx.beginPath();
-    for (let x = -20; x <= w + 20; x += 22) {
-      const wave =
-        Math.sin(x * 0.012 + time * 0.9) * 4.5 +
-        Math.cos(x * 0.021 - time * 0.55) * 2.5;
-      const y = waterTopY + wave;
-      if (x === -20) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.strokeStyle = "rgba(253, 250, 240, 0.72)";
-    ctx.lineWidth = 2.4;
+    // 洱海主水域渐变（青瓷蓝绿渐变）
+    traceErhaiOutline(0);
+    const lakeGrad = ctx.createLinearGradient(w * 0.56, h * 0.1, w * 0.91, h * 0.9);
+    lakeGrad.addColorStop(0, "#c8dde2");
+    lakeGrad.addColorStop(0.5, "#b3ced7");
+    lakeGrad.addColorStop(1, "#9ebec9");
+    ctx.fillStyle = lakeGrad;
+    ctx.fill();
+
+    // 湖岸细墨描边
+    ctx.strokeStyle = "rgba(92, 128, 138, 0.45)";
+    ctx.lineWidth = 1.6;
     ctx.stroke();
 
-    // 湖面轻柔微风碎金波纹
-    for (let i = 0; i < 16; i++) {
-      const rx = ((i * 97 + Math.sin(time * 0.8 + i) * 14) % Math.max(240, w - 60)) + 30;
-      const ry = waterTopY + 14 + ((i * 23) % Math.max(26, h - waterTopY - 22));
-      const len = 14 + (i % 4) * 7 + Math.sin(time * 1.6 + i) * 4;
-      const alpha = 0.25 + 0.18 * Math.sin(time * 1.8 + i * 0.9);
+    // 洱海水深测绘内等深线 + 微光波纹（裁剪于湖域内）
+    ctx.save();
+    traceErhaiOutline(0);
+    ctx.clip();
+
+    ctx.strokeStyle = "rgba(255, 253, 246, 0.34)";
+    ctx.lineWidth = 1;
+    traceErhaiOutline(-0.65);
+    ctx.stroke();
+
+    // 南诏风情岛（北侧）与金梭岛（东南侧）
+    [
+      { ix: 0.775, iy: 0.23, rx: 10, ry: 7 },
+      { ix: 0.825, iy: 0.73, rx: 13, ry: 8 },
+    ].forEach((isl) => {
+      const x = w * isl.ix + erhaiOx;
+      const y = h * isl.iy + erhaiOy;
+      ctx.fillStyle = "#c9d4ba";
+      ctx.beginPath();
+      ctx.ellipse(x, y, isl.rx, isl.ry, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(74, 102, 78, 0.45)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    });
+
+    // 洱海湖面日光微澜
+    for (let i = 0; i < 18; i++) {
+      const rx = w * (0.61 + ((i * 37) % 27) * 0.01) + Math.sin(time * 0.7 + i) * 6 + erhaiOx;
+      const ry = h * (0.12 + ((i * 53) % 78) * 0.01) + erhaiOy;
+      const len = 10 + (i % 4) * 5 + Math.sin(time * 1.4 + i) * 3;
+      const alpha = 0.24 + 0.16 * Math.sin(time * 1.6 + i * 0.9);
       ctx.strokeStyle =
-        i % 3 === 0
-          ? `rgba(246, 224, 166, ${alpha.toFixed(2)})`
+        i % 4 === 0
+          ? `rgba(247, 228, 178, ${alpha.toFixed(2)})`
           : `rgba(255, 255, 255, ${(alpha + 0.08).toFixed(2)})`;
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.25;
       ctx.beginPath();
       ctx.moveTo(rx - len / 2, ry);
       ctx.lineTo(rx + len / 2, ry);
       ctx.stroke();
     }
+    ctx.restore();
+
+    // 3. 中部大理坝子：农田等高线与苍山十八溪（西山脚流向东洱海）
+    const fields = [
+      { cx: 0.35, cy: 0.23, rx: w * 0.11, ry: h * 0.12, rot: -0.06, fill: "rgba(218, 226, 200, 0.36)" },
+      { cx: 0.36, cy: 0.50, rx: w * 0.13, ry: h * 0.14, rot: 0.05, fill: "rgba(232, 222, 192, 0.40)" },
+      { cx: 0.39, cy: 0.78, rx: w * 0.13, ry: h * 0.11, rot: -0.08, fill: "rgba(214, 224, 198, 0.35)" },
+    ];
+    fields.forEach((f) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(w * f.cx + dx * 0.3, h * f.cy + dy * 0.3, f.rx, f.ry, f.rot, 0, Math.PI * 2);
+      ctx.fillStyle = f.fill;
+      ctx.fill();
+      ctx.strokeStyle = "rgba(155, 162, 134, 0.18)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // 苍山十八溪：自西向东汇入洱海的清浅溪径
+    ctx.save();
+    ctx.strokeStyle = "rgba(136, 178, 186, 0.42)";
+    ctx.lineWidth = 1.8;
+    ctx.lineCap = "round";
+    [0.18, 0.32, 0.48, 0.65, 0.82].forEach((ry, idx) => {
+      const endX = idx === 2 ? 0.585 : idx === 1 ? 0.555 : 0.605;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.16 + mx * 0.6, h * (ry - 0.02) + my * 0.5);
+      ctx.bezierCurveTo(
+        w * 0.32 + dx * 0.5,
+        h * (ry + 0.02) + dy * 0.5,
+        w * 0.46 + dx * 0.5,
+        h * (ry - 0.015) + dy * 0.5,
+        w * endX + erhaiOx,
+        h * ry + erhaiOy
+      );
+      ctx.stroke();
+    });
+
+    // 环海西路景观廊道（贴洱海西岸南北蜿蜒的石板/绿道线）
+    ctx.strokeStyle = "rgba(176, 166, 142, 0.56)";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.53 + dx * 0.45, h * 0.05 + dy * 0.45);
+    ctx.bezierCurveTo(
+      w * 0.515 + dx * 0.45,
+      h * 0.28 + dy * 0.45,
+      w * 0.57 + dx * 0.45,
+      h * 0.54 + dy * 0.45,
+      w * 0.54 + dx * 0.45,
+      h * 0.88 + dy * 0.45
+    );
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(116, 110, 92, 0.34)";
+    ctx.lineWidth = 1.1;
+    ctx.setLineDash([6, 7]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // 4. 西侧（左侧）：南北绵延的苍山十九峰山脉（自西向东四重青黛等高叠嶂）
+    const mountainLayers = [
+      {
+        baseX: w * 0.215,
+        amp: w * 0.022,
+        freq: 5.5,
+        phase: 0.7,
+        fill: "rgba(198, 212, 195, 0.34)",
+        stroke: "rgba(92, 122, 102, 0.16)",
+        pxScale: 0.9,
+      },
+      {
+        baseX: w * 0.168,
+        amp: w * 0.025,
+        freq: 4.8,
+        phase: 1.9,
+        fill: "rgba(168, 188, 171, 0.42)",
+        stroke: "rgba(92, 122, 102, 0.22)",
+        pxScale: 0.68,
+      },
+      {
+        baseX: w * 0.12,
+        amp: w * 0.028,
+        freq: 4.2,
+        phase: 3.1,
+        fill: "rgba(138, 164, 146, 0.48)",
+        stroke: "rgba(72, 102, 84, 0.26)",
+        pxScale: 0.48,
+      },
+      {
+        baseX: w * 0.072,
+        amp: w * 0.024,
+        freq: 3.6,
+        phase: 0.3,
+        fill: "rgba(110, 138, 120, 0.52)",
+        stroke: "rgba(56, 86, 68, 0.28)",
+        pxScale: 0.28,
+      },
+    ];
+
+    mountainLayers.forEach((mt) => {
+      const rxOff = mx * mt.pxScale;
+      const ryOff = my * mt.pxScale;
+      ctx.beginPath();
+      ctx.moveTo(-24, -16);
+      ctx.lineTo(-24, h + 16);
+      for (let y = h + 16; y >= -16; y -= 16) {
+        const ny = y / h;
+        const ridge =
+          Math.sin(ny * Math.PI * mt.freq + mt.phase) * mt.amp +
+          Math.cos(ny * Math.PI * (mt.freq + 2.1) + mt.phase * 0.6) * (mt.amp * 0.44);
+        ctx.lineTo(mt.baseX + ridge + rxOff, y + ryOff * 0.3);
+      }
+      ctx.closePath();
+      ctx.fillStyle = mt.fill;
+      ctx.fill();
+
+      ctx.beginPath();
+      for (let y = -16; y <= h + 16; y += 16) {
+        const ny = y / h;
+        const ridge =
+          Math.sin(ny * Math.PI * mt.freq + mt.phase) * mt.amp +
+          Math.cos(ny * Math.PI * (mt.freq + 2.1) + mt.phase * 0.6) * (mt.amp * 0.44);
+        const x = mt.baseX + ridge + rxOff;
+        if (y === -16) ctx.moveTo(x, y + ryOff * 0.3);
+        else ctx.lineTo(x, y + ryOff * 0.3);
+      }
+      ctx.strokeStyle = mt.stroke;
+      ctx.lineWidth = 1.15;
+      ctx.stroke();
+    });
+
+    // 苍山腰飘动玉带云（纵向随山势轻拂）
+    [
+      { xRatio: 0.135, yRatio: 0.31, rx: 11, ry: h * 0.13, speed: 0.22 },
+      { xRatio: 0.155, yRatio: 0.64, rx: 12, ry: h * 0.15, speed: 0.18 },
+    ].forEach((c, idx) => {
+      const driftY = Math.sin(time * c.speed + idx * 1.7) * 14;
+      ctx.fillStyle = "rgba(253, 251, 244, 0.56)";
+      ctx.beginPath();
+      ctx.ellipse(w * c.xRatio + mx * 0.6, h * c.yRatio + driftY + my * 0.4, c.rx, c.ry, 0.04, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // 坝子点景树冠（苍山脚与湖岸村落）
+    const trees = [
+      [0.21, 0.25, 9], [0.24, 0.45, 10], [0.23, 0.66, 9],
+      [0.49, 0.19, 9], [0.51, 0.43, 8], [0.53, 0.61, 9],
+      [0.48, 0.80, 10], [0.89, 0.25, 9], [0.91, 0.55, 8],
+    ];
+    trees.forEach(([tx, ty, tr], idx) => {
+      const px = w * tx + dx * 0.45;
+      const py = h * ty + dy * 0.45;
+      ctx.fillStyle = idx % 2 === 0 ? "rgba(104, 134, 108, 0.30)" : "rgba(134, 156, 114, 0.28)";
+      ctx.beginPath();
+      ctx.arc(px, py, tr, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // 5. 克制优雅的舆图地理注记（避开角落与摊位）
+    ctx.save();
+    ctx.fillStyle = "rgba(42, 66, 51, 0.58)";
+    ctx.font = '600 13px "Noto Serif SC", "Songti SC", serif';
+    ctx.textAlign = "center";
+    if (w >= 460) {
+      ["苍", "山", "十", "九", "峰"].forEach((ch, idx) => {
+        ctx.fillText(ch, w * 0.045 + mx * 0.2, h * 0.38 + idx * 20);
+      });
+    } else {
+      ctx.fillText("苍山", w * 0.08, h * 0.47);
+    }
+
+    ctx.fillStyle = "rgba(44, 82, 92, 0.62)";
+    ctx.font = '600 14px "Noto Serif SC", "Songti SC", serif';
+    ctx.fillText("洱  海", w * 0.775 + erhaiOx, h * 0.46 + erhaiOy);
+
+    if (w >= 540) {
+      ctx.fillStyle = "rgba(74, 92, 78, 0.55)";
+      ctx.font = '500 11px "Noto Serif SC", "Songti SC", serif';
+      ctx.fillText("喜洲坝子", w * 0.37, h * 0.12);
+      ctx.fillText("大理古城 · 坝子", w * 0.33, h * 0.46);
+    }
+    ctx.restore();
+
+    // 6. 左下角舆图指北针与比例尺（正北向上 N）
+    this._drawCompassAndScale(ctx, w, h);
+  }
+
+  _drawCompassAndScale(ctx, w, h) {
+    const compact = w < 540;
+    const cx = compact ? 34 : 46;
+    const cy = compact ? h - 38 : h - 46;
+    const r = compact ? 16 : 20;
+
+    ctx.save();
+    // 宣纸半透罗盘底托
+    ctx.fillStyle = "rgba(251, 249, 243, 0.88)";
+    ctx.strokeStyle = "rgba(38, 63, 48, 0.36)";
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 十字方位丝线
+    ctx.strokeStyle = "rgba(38, 63, 48, 0.28)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx - r, cy);
+    ctx.lineTo(cx + r, cy);
+    ctx.moveTo(cx, cy - r);
+    ctx.lineTo(cx, cy + r);
+    ctx.stroke();
+
+    // 正北指向菱形半边（墨绿 + 琥珀）
+    ctx.fillStyle = "#263f30";
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r + 2);
+    ctx.lineTo(cx + 4.5, cy);
+    ctx.lineTo(cx, cy - 2);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#9a6216";
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r + 2);
+    ctx.lineTo(cx - 4.5, cy);
+    ctx.lineTo(cx, cy - 2);
+    ctx.closePath();
+    ctx.fill();
+
+    // 南端平衡针尖
+    ctx.fillStyle = "rgba(38, 63, 48, 0.25)";
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + r - 3);
+    ctx.lineTo(cx + 3.5, cy);
+    ctx.lineTo(cx - 3.5, cy);
+    ctx.closePath();
+    ctx.fill();
+
+    // N 标识
+    ctx.fillStyle = "#1d2d23";
+    ctx.font = '700 10.5px ui-monospace, Menlo, monospace';
+    ctx.textAlign = "center";
+    ctx.fillText("N", cx, cy - r - 8);
+
+    // 比例尺（紧挨指北针右侧）
+    const sx = cx + r + 14;
+    const sy = cy + 6;
+    const sw = compact ? 44 : 58;
+    ctx.strokeStyle = "rgba(38, 63, 48, 0.65)";
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - 4);
+    ctx.lineTo(sx, sy);
+    ctx.lineTo(sx + sw, sy);
+    ctx.lineTo(sx + sw, sy - 4);
+    ctx.stroke();
+
+    ctx.fillStyle = "rgba(38, 63, 48, 0.78)";
+    ctx.font = '600 10px ui-monospace, Menlo, monospace';
+    ctx.textAlign = "left";
+    ctx.fillText("0", sx, sy - 7);
+    ctx.textAlign = "right";
+    ctx.fillText("5 km", sx + sw, sy - 7);
+
+    ctx.restore();
   }
 
   _drawLanternHalosAndParticles(ctx, w, h, time) {

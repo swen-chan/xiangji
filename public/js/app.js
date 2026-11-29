@@ -34,8 +34,15 @@ const state = {
   pendingShareKey: "",
   pendingShareText: "",
   preferredBoothId: "",
-  riceConfig: { configured: false, oauthConfigured: false, apiBaseUrl: "https://xjdao.net" },
-  auth: { oauthConfigured: false, loggedIn: false, user: null },
+  riceConfig: { configured: false, oauthConfigured: false, semiConfigured: false, apiBaseUrl: "https://xjdao.net" },
+  auth: {
+    oauthConfigured: false,
+    loggedIn: false,
+    user: null,
+    semiConfigured: false,
+    semiLoggedIn: false,
+    semiUser: null,
+  },
   seenBroadcastIds: new Set(),
   broadcastQueue: [],
   broadcastShowing: false,
@@ -46,6 +53,12 @@ function getActorName() {
   if (state.auth?.loggedIn && state.auth.user?.handle) {
     const h = String(state.auth.user.handle).trim();
     return h.startsWith("@") ? h : `@${h}`;
+  }
+  if (state.auth?.semiLoggedIn && state.auth.semiUser) {
+    const raw = String(
+      state.auth.semiUser.handle || state.auth.semiUser.sub || "Semi 伙伴"
+    ).trim();
+    return raw.startsWith("@") ? raw : `@${raw}`;
   }
   return "赶集伙伴";
 }
@@ -239,27 +252,65 @@ export function calcEffectiveHeat(stall) {
 }
 
 function renderAuthHeader() {
-  const loginBtn = document.getElementById("authLoginBtn");
-  const sessionBox = document.getElementById("userSessionBox");
-  const handleEl = document.getElementById("userHandleLabel");
+  const accountBtn = document.getElementById("accountBtn");
+  const accountBtnText = document.getElementById("accountBtnText");
   const shareHint = document.getElementById("sharePublishModeHint");
 
-  if (state.auth?.loggedIn && state.auth.user) {
-    const raw = String(state.auth.user.handle || state.auth.user.sub || "已登录");
-    const label = raw.startsWith("@") ? raw : `@${raw}`;
-    if (handleEl) handleEl.textContent = label;
-    if (loginBtn) loginBtn.hidden = true;
-    if (sessionBox) sessionBox.hidden = false;
-    if (shareHint) {
-      shareHint.innerHTML = state.auth.user.canPost
-        ? `已授权 <code>${escapeHtml(label)}</code> · 提交后直接发布到 <code>xjdao.net</code> 广场`
-        : `已登录 <code>${escapeHtml(label)}</code>（缺少发帖权限，请退出后重新授权）`;
-    }
-  } else {
-    if (loginBtn) loginBtn.hidden = false;
-    if (sessionBox) sessionBox.hidden = true;
-    if (shareHint) {
-      shareHint.innerHTML = `目标广场：<code>xjdao.net</code> 乡建社区动态流（登录后直接公开发布）`;
+  const xjLabel =
+    state.auth?.loggedIn && state.auth.user
+      ? (() => {
+          const r = String(state.auth.user.handle || state.auth.user.sub || "已登录");
+          return r.startsWith("@") ? r : `@${r}`;
+        })()
+      : "";
+  const semiLabel =
+    state.auth?.semiLoggedIn && state.auth.semiUser
+      ? String(state.auth.semiUser.handle || state.auth.semiUser.sub || "Semi")
+      : "";
+
+  if (accountBtnText) {
+    if (xjLabel) accountBtnText.textContent = xjLabel;
+    else if (semiLabel) accountBtnText.textContent = `Semi · ${semiLabel}`;
+    else accountBtnText.textContent = "登录";
+  }
+  if (accountBtn) {
+    accountBtn.classList.toggle("is-signed-in", Boolean(xjLabel || semiLabel));
+  }
+
+  // 同步登录弹窗内的双通道状态
+  const xjDesc = document.getElementById("xjdaoAccountDesc");
+  const xjLoginBtn = document.getElementById("xjdaoLoginActionBtn");
+  const xjLogoutBtn = document.getElementById("xjdaoLogoutActionBtn");
+  if (xjDesc) {
+    xjDesc.textContent = xjLabel
+      ? `已登录 ${xjLabel}${state.auth.user?.canPost ? "（已授发帖权）" : ""}`
+      : "未登录 · xjdao.net（支持发帖与稻米记录）";
+  }
+  if (xjLoginBtn) xjLoginBtn.hidden = Boolean(xjLabel);
+  if (xjLogoutBtn) xjLogoutBtn.hidden = !xjLabel;
+
+  const semiDesc = document.getElementById("semiAccountDesc");
+  const semiLoginBtn = document.getElementById("semiLoginActionBtn");
+  const semiLogoutBtn = document.getElementById("semiLogoutActionBtn");
+  if (semiDesc) {
+    semiDesc.textContent = semiLabel
+      ? `已登录 ${semiLabel}（Semi 数字身份）`
+      : state.auth.semiConfigured
+      ? "未登录 · semi.im（南塘数字身份 openid）"
+      : "待配置 SEMI_CLIENT_ID / SECRET 后启用";
+  }
+  if (semiLoginBtn) semiLoginBtn.hidden = Boolean(semiLabel);
+  if (semiLogoutBtn) semiLogoutBtn.hidden = !semiLabel;
+
+  if (shareHint) {
+    if (xjLabel) {
+      shareHint.innerHTML = state.auth.user?.canPost
+        ? `已授权 <code>${escapeHtml(xjLabel)}</code> · 提交后直接发布到 <code>xjdao.net</code> 广场`
+        : `已登录 <code>${escapeHtml(xjLabel)}</code>（缺少发帖权限，请退出后重新授权）`;
+    } else if (semiLabel) {
+      shareHint.innerHTML = `已使用 Semi 身份 <code>${escapeHtml(semiLabel)}</code> · 广场公开发布需同时授权乡建 DAO`;
+    } else {
+      shareHint.innerHTML = `目标广场：<code>xjdao.net</code> 乡建社区动态流（登录乡建 DAO 后直接公开发布）`;
     }
   }
 }
@@ -1650,18 +1701,37 @@ function bindGlobalUI() {
     });
   });
 
-  document.getElementById("authLoginBtn").onclick = () => {
+  document.getElementById("accountBtn").onclick = () => {
+    renderAuthHeader();
+    openDialog("loginDialog");
+  };
+
+  document.getElementById("xjdaoLoginActionBtn").onclick = () => {
     window.location.href = "/api/auth-login";
   };
 
-  document.getElementById("authLogoutBtn").onclick = async () => {
+  document.getElementById("xjdaoLogoutActionBtn").onclick = async () => {
     try {
-      await fetch("/api/auth-session", { method: "POST" });
+      await fetch("/api/auth-session?provider=xjdao", { method: "POST" });
     } catch {}
     state.auth.loggedIn = false;
     state.auth.user = null;
     renderAuthHeader();
     showToast("已退出乡建 DAO 登录");
+  };
+
+  document.getElementById("semiLoginActionBtn").onclick = () => {
+    window.location.href = "/auth/semi/start";
+  };
+
+  document.getElementById("semiLogoutActionBtn").onclick = async () => {
+    try {
+      await fetch("/api/auth-session?provider=semi", { method: "POST" });
+    } catch {}
+    state.auth.semiLoggedIn = false;
+    state.auth.semiUser = null;
+    renderAuthHeader();
+    showToast("已退出 Semi 登录");
   };
 
   // 右上角单一方框悬浮/点击菜单（使用原生 Popover API + 显式 source 锚定 + 渐进降级）
@@ -1871,6 +1941,9 @@ async function init() {
         oauthConfigured: Boolean(authData.oauthConfigured),
         loggedIn: Boolean(authData.loggedIn),
         user: authData.user || null,
+        semiConfigured: Boolean(authData.semiConfigured),
+        semiLoggedIn: Boolean(authData.semiLoggedIn),
+        semiUser: authData.semiUser || null,
       };
       renderAuthHeader();
     }
@@ -1879,13 +1952,15 @@ async function init() {
   // 2. 拉取初始共享状态
   await fetchServerState(true);
 
-  // 3. 解析 URL 直达路由与回调（扫码入驻 ?mode=onboard、摊位 ?stall=...、OAuth ?auth_status=...、支付回调 ?rice_status=...）
+  // 3. 解析 URL 直达路由与回调（扫码入驻 ?mode=onboard、摊位 ?stall=...、OAuth ?auth_status / ?semi_status、支付回调 ?rice_status=...）
   const qs = new URLSearchParams(window.location.search);
   const mode = qs.get("mode");
   const boothParam = qs.get("booth") || "";
   const targetStall = qs.get("stall");
   const authStatus = qs.get("auth_status");
   const authError = qs.get("auth_error");
+  const semiStatus = qs.get("semi_status");
+  const semiError = qs.get("semi_error");
   const missingVars = qs.get("missing") || "";
   const riceStatus = qs.get("rice_status");
   const litStall = qs.get("lit_stall");
@@ -1902,6 +1977,10 @@ async function init() {
   if (authStatus === "ok") {
     showToast(`已登录乡建 DAO（${getActorName()}）`);
     window.history.replaceState({}, "", "/");
+  } else if (semiStatus === "ok") {
+    const semiName = state.auth.semiUser?.handle || state.auth.semiUser?.sub || "Semi 伙伴";
+    showToast(`已登录 Semi 数字身份（${semiName}）`);
+    window.history.replaceState({}, "", "/");
   } else if (authError) {
     const missingDesc = missingVars
       ? `（Production 环境未读到 ${missingVars.replace("client_id", "XJDAO_CLIENT_ID").replace("client_secret", "XJDAO_CLIENT_SECRET")}）`
@@ -1913,6 +1992,18 @@ async function init() {
       token_exchange_failed: "换取登录令牌失败，请核对 client_secret 与回调地址",
     };
     showToast(errMsgMap[authError] || `登录提示：${authError}`);
+    window.history.replaceState({}, "", "/");
+  } else if (semiError) {
+    const semiMissingDesc = missingVars
+      ? `（请配置 ${missingVars.replace("client_id", "SEMI_CLIENT_ID").replace("client_secret", "SEMI_CLIENT_SECRET")}）`
+      : "（请前往 semi.im/oauth/apps 注册并填入 Vercel）";
+    const semiErrMap = {
+      not_configured: `尚未配置 Semi OAuth 凭证${semiMissingDesc}`,
+      access_denied: "已取消 Semi 登录授权",
+      invalid_state: "Semi 登录校验已过期，请重新点击登录",
+      token_exchange_failed: "Semi 换取令牌失败，请核对 client_secret 与回调地址",
+    };
+    showToast(semiErrMap[semiError] || `Semi 登录提示：${semiError}`);
     window.history.replaceState({}, "", "/");
   } else if (riceStatus === "succeeded" && litStall) {
     const s = state.stalls.find((x) => x.id === litStall);

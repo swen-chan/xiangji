@@ -3,6 +3,14 @@
     {
       "source": "/rice/return",
       "destination": "/api/rice-return"
+    },
+    {
+      "source": "/auth/semi/start",
+      "destination": "/api/semi-login"
+    },
+    {
+      "source": "/auth/semi/callback",
+      "destination": "/api/semi-callback"
     }
   ]
 }

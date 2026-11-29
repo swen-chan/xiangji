@@ -279,6 +279,12 @@ body {
   border-color: var(--moss);
 }
 
+.square-auth-btn.is-signed-in {
+  background: #edf5ef;
+  border-color: var(--moss);
+  color: var(--moss-dark);
+}
+
 .square-menu-btn {
   font-family: var(--serif);
   letter-spacing: 0.08em;

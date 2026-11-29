@@ -11,6 +11,8 @@ import hardwarePulseHandler from "./api/hardware-pulse.js";
 import authLoginHandler from "./api/auth-login.js";
 import authCallbackHandler from "./api/auth-callback.js";
 import authSessionHandler from "./api/auth-session.js";
+import semiLoginHandler from "./api/semi-login.js";
+import semiCallbackHandler from "./api/semi-callback.js";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const publicDir = join(__dirname, "public");
@@ -40,6 +42,10 @@ const routes = {
   "/api/auth-login": authLoginHandler,
   "/api/auth-callback": authCallbackHandler,
   "/api/auth-session": authSessionHandler,
+  "/api/semi-login": semiLoginHandler,
+  "/auth/semi/start": semiLoginHandler,
+  "/api/semi-callback": semiCallbackHandler,
+  "/auth/semi/callback": semiCallbackHandler,
 };
 
 function enhanceRes(res) {

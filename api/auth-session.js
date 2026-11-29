@@ -1,11 +1,23 @@
-import { getOAuthConfig, readCookie, unsealOrderContext } from "./_store.js";
+import { getOAuthConfig, getSemiOAuthConfig, readCookie, unsealOrderContext } from "./_store.js";
 
 export default function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
 
   if (req.method === "POST" || req.method === "DELETE") {
-    res.setHeader("Set-Cookie", "xiangji_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax");
-    return res.status(200).json({ ok: true });
+    let body = {};
+    try {
+      body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+    } catch {}
+    const provider = String(req.query?.provider || body.provider || "all").trim();
+    const cookies = [];
+    if (provider === "all" || provider === "xjdao") {
+      cookies.push("xiangji_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax");
+    }
+    if (provider === "all" || provider === "semi") {
+      cookies.push("xiangji_semi_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax");
+    }
+    if (cookies.length) res.setHeader("Set-Cookie", cookies);
+    return res.status(200).json({ ok: true, cleared: provider });
   }
 
   if (req.method !== "GET") {
@@ -13,34 +25,42 @@ export default function handler(req, res) {
   }
 
   const oauth = getOAuthConfig();
+  const semi = getSemiOAuthConfig();
 
-  const sess = unsealOrderContext(readCookie(req, "xiangji_session"));
-  if (!sess?.sub) {
-    return res.status(200).json({
-      oauthConfigured: oauth.configured,
-      hasOAuthClientId: oauth.hasClientId,
-      hasOAuthClientSecret: oauth.hasClientSecret,
-      vercelEnv: process.env.VERCEL_ENV || "local",
-      loggedIn: false,
-      user: null,
-    });
-  }
+  const xjSess = unsealOrderContext(readCookie(req, "xiangji_session"));
+  const xjLoggedIn = Boolean(xjSess?.sub);
+  const scopes = String(xjSess?.scope || "").split(/\s+/);
+  const tokenValid = Boolean(xjSess?.accessToken) && Date.now() < Number(xjSess?.tokenExp || 0);
+  const canPost = xjLoggedIn && tokenValid && scopes.includes("posts:write");
 
-  const scopes = String(sess.scope || "").split(/\s+/);
-  const tokenValid = Boolean(sess.accessToken) && Date.now() < Number(sess.tokenExp || 0);
-  const canPost = tokenValid && scopes.includes("posts:write");
+  const semiSess = unsealOrderContext(readCookie(req, "xiangji_semi_session"));
+  const semiLoggedIn = Boolean(semiSess?.sub);
 
-  // 绝不向前端暴露 accessToken，仅返回已验证的身份显示信息与发帖能力标记
+  // 绝不向前端暴露任何 OAuth token 或 client_secret，仅返回安全显示信息
   return res.status(200).json({
     oauthConfigured: oauth.configured,
     hasOAuthClientId: oauth.hasClientId,
     hasOAuthClientSecret: oauth.hasClientSecret,
+    semiConfigured: semi.configured,
+    hasSemiClientId: semi.hasClientId,
+    hasSemiClientSecret: semi.hasClientSecret,
     vercelEnv: process.env.VERCEL_ENV || "local",
-    loggedIn: true,
-    user: {
-      sub: sess.sub,
-      handle: sess.handle || sess.sub,
-      canPost,
-    },
+    loggedIn: xjLoggedIn,
+    user: xjLoggedIn
+      ? {
+          sub: xjSess.sub,
+          handle: xjSess.handle || xjSess.sub,
+          canPost,
+        }
+      : null,
+    semiLoggedIn,
+    semiUser: semiLoggedIn
+      ? {
+          sub: semiSess.sub,
+          handle: semiSess.handle || "",
+          email: semiSess.email || "",
+          phone: semiSess.phone || "",
+        }
+      : null,
   });
 }

@@ -39,20 +39,47 @@ export function getOAuthConfig() {
   };
 }
 
-// 苍山洱海田野节点坐标（保留 A01~C04 编号以兼容硬件脉冲绑定，共 10 个初始风物摊位 + 2 个空闲入驻展位）
+export function getSemiOAuthConfig() {
+  const clientId = (
+    process.env.SEMI_CLIENT_ID ||
+    process.env.SEMI_OAUTH_CLIENT_ID ||
+    ""
+  ).trim();
+  const clientSecret = (
+    process.env.SEMI_CLIENT_SECRET ||
+    process.env.SEMI_OAUTH_CLIENT_SECRET ||
+    ""
+  ).trim();
+  const frontendUrl = (process.env.SEMI_FRONTEND_URL || "https://www.semi.im").replace(/\/$/, "");
+  const issuer = (process.env.SEMI_ISSUER || "https://api.semi.im").replace(/\/$/, "");
+  const redirectUri = (process.env.SEMI_REDIRECT_URI || "").trim();
+
+  return {
+    clientId,
+    clientSecret,
+    hasClientId: Boolean(clientId),
+    hasClientSecret: Boolean(clientSecret),
+    configured: Boolean(clientId && clientSecret),
+    frontendUrl,
+    issuer,
+    redirectUri,
+  };
+}
+
+// 苍山（西/左）— 大理坝子（中）— 洱海（东/右）正北向上真实地理坐标（共 10 个初始风物摊位 + 2 个空闲入驻展位）
 export const BOOTH_SLOTS = [
-  { boothId: "A01", x: 16.0, y: 31.0 },
-  { boothId: "A02", x: 39.0, y: 27.0 },
-  { boothId: "B02", x: 63.0, y: 28.0 },
-  { boothId: "A03", x: 84.0, y: 33.0 },
-  { boothId: "B01", x: 24.0, y: 52.0 },
-  { boothId: "B03", x: 49.0, y: 49.0 },
-  { boothId: "B04", x: 74.0, y: 51.0 },
-  { boothId: "A04", x: 88.0, y: 49.0 },
-  { boothId: "C01", x: 19.0, y: 72.0 },
-  { boothId: "C03", x: 48.0, y: 71.0 },
-  { boothId: "C02", x: 78.0, y: 70.0 },
-  { boothId: "C04", x: 64.0, y: 73.0 },
+  { boothId: "A02", x: 36.0, y: 22.0 },
+  { boothId: "A03", x: 68.0, y: 21.0 },
+  { boothId: "A01", x: 24.0, y: 37.0 },
+  { boothId: "B02", x: 50.0, y: 34.0 },
+  { boothId: "A04", x: 52.0, y: 20.0 },
+  { boothId: "B01", x: 21.0, y: 56.0 },
+  { boothId: "B03", x: 42.0, y: 50.0 },
+  { boothId: "B04", x: 65.0, y: 47.0 },
+  { boothId: "C01", x: 31.0, y: 74.0 },
+  { boothId: "C03", x: 55.0, y: 69.0 },
+  { boothId: "C02", x: 78.0, y: 66.0 },
+  { boothId: "C04", x: 76.0, y: 80.0 },
 ];
 
 const DEFAULT_STALLS = [
@@ -320,20 +347,39 @@ const DEFAULT_STALLS = [
   },
 ];
 
-// 真实摊位现场照片与插画配置（摊主入驻时也可上传实拍图替换）
+// 真实商品特写与现场摊位实拍配置（地图缩略图使用商品近景一目了然，详情头图展示真实摊头或实物）
+const DEFAULT_THUMBS = {
+  "stall-puhan": "/art/prod-loofah.jpg",
+  "stall-mumu": "/art/prod-corn.jpg",
+  "stall-tea": "/art/prod-tea.jpg",
+  "stall-seed": "/art/prod-seed.jpg",
+  "stall-sugar": "/art/real-sugar-stall.jpg",
+  "stall-rice-hub": "/art/real-rice-sign.jpg",
+  "stall-mushroom": "/art/prod-mushroom.jpg",
+  "stall-dye": "/art/prod-indigo.jpg",
+  "stall-coffee": "/art/prod-coffee.jpg",
+  "stall-pottery": "/art/real-pottery-stall.jpg",
+};
 const DEFAULT_PHOTOS = {
   "stall-puhan": "/art/real-bangbang-stall.jpg",
   "stall-mumu": "/art/real-mumu-corn.jpg",
-  "stall-tea": "/art/ancient-tea.jpg",
-  "stall-seed": "/art/heirloom-seed.jpg",
+  "stall-tea": "/art/prod-tea.jpg",
+  "stall-seed": "/art/prod-seed.jpg",
   "stall-sugar": "/art/real-sugar-stall.jpg",
   "stall-rice-hub": "/art/real-rice-sign.jpg",
-  "stall-mushroom": "/art/mushroom.webp",
-  "stall-dye": "/art/indigo-dye.jpg",
-  "stall-coffee": "/art/highland-coffee.jpg",
+  "stall-mushroom": "/art/prod-mushroom.jpg",
+  "stall-dye": "/art/prod-indigo.jpg",
+  "stall-coffee": "/art/prod-coffee.jpg",
   "stall-pottery": "/art/real-pottery-stall.jpg",
 };
+const slotCoordMap = new Map(BOOTH_SLOTS.map((b) => [b.boothId, b]));
 DEFAULT_STALLS.forEach((s) => {
+  const sc = slotCoordMap.get(s.boothId);
+  if (sc) {
+    s.x = sc.x;
+    s.y = sc.y;
+  }
+  s.thumb = DEFAULT_THUMBS[s.id] || DEFAULT_PHOTOS[s.id] || "";
   s.photo = DEFAULT_PHOTOS[s.id] || "";
 });
 
@@ -491,7 +537,7 @@ const globalStore = globalThis.__XIANGJI_STORE__ || createInitialStore();
 globalThis.__XIANGJI_STORE__ = globalStore;
 
 // 可选 Upstash Redis / Vercel KV REST 同步（配置环境变量后跨 Serverless 实例持久互通，零 npm 依赖）
-const REDIS_STATE_KEY = "xiangji:v3:state";
+const REDIS_STATE_KEY = "xiangji:v4:state";
 const dirtyPulseIds = new Set();
 
 export function getRedisConfig() {
@@ -543,6 +589,7 @@ export async function ensureHydrated() {
         const defaultGoodsMap = new Map(DEFAULT_STALLS.map((d) => [d.id, d.goods]));
         globalStore.stalls = parsed.stalls.map((s) => ({
           ...s,
+          thumb: s.thumb || DEFAULT_THUMBS[s.id] || s.photo || DEFAULT_PHOTOS[s.id] || "",
           photo: s.photo || DEFAULT_PHOTOS[s.id] || "",
           goods:
             Array.isArray(s.goods) && s.goods.length

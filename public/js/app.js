@@ -21,7 +21,9 @@ const state = {
   riceBag: Number(
     localStorage.getItem("xiangji_rice_bag") || localStorage.getItem("xjz_rice_bag") || "6"
   ),
-  activeCat: "全部",
+  onlyFavs: false,
+  likedStalls: new Set(),
+  seenWaveAt: {},
   selectedStallId: null,
   sharingStallId: null,
   pendingShareKey: "",
@@ -51,10 +53,10 @@ let pendingPhotoDataUrl = "";
 const daoLogoImg = new Image();
 daoLogoImg.src = "/art/xjdao-logo.png";
 
-// 按服务端同步时间计算摊位最新一次赠米的 8 秒亮灯剩余时长（避免端云时钟偏差）
+// 按服务端同步时间计算摊位最新一次点赞/下单的 8 秒亮灯剩余时长（避免端云时钟偏差）
 function getStallLampRemainingMs(stallId) {
   const gift = state.flows.find(
-    (flow) => flow.type === "light" && flow.fromStallId === stallId
+    (flow) => (flow.type === "light" || flow.type === "like") && flow.fromStallId === stallId
   );
   if (!gift || !gift.createdAt) return 0;
   const syncedNow = Date.now() - state.clockOffsetMs;
@@ -72,7 +74,7 @@ function renderFieldLamps() {
     plate.classList.toggle("is-lit", lit);
     const caption = plate.querySelector(".stall-plate-text");
     if (caption) {
-      caption.textContent = lit ? "收到稻米 · 摊头风灯亮起" : "摊头风灯待机";
+      caption.textContent = lit ? "硬件麦克风已播报：有人给我们点赞啦" : "";
     }
   }
 
@@ -131,10 +133,24 @@ function escapeHtml(str) {
 
 function showToast(msg) {
   const el = document.getElementById("toast");
+  if (!el) return;
   el.textContent = msg;
   el.classList.add("show");
+  if (Object.hasOwn(HTMLElement.prototype, "popover")) {
+    try {
+      if (el.matches(":popover-open")) el.hidePopover();
+      el.showPopover();
+    } catch {}
+  }
   clearTimeout(showToast._timer);
-  showToast._timer = setTimeout(() => el.classList.remove("show"), 3300);
+  showToast._timer = setTimeout(() => {
+    el.classList.remove("show");
+    if (Object.hasOwn(HTMLElement.prototype, "popover")) {
+      try {
+        if (el.matches(":popover-open")) el.hidePopover();
+      } catch {}
+    }
+  }, 3300);
 }
 
 const PUBLIC_VERCEL_ORIGIN = "https://xiangjizhi.vercel.app";
@@ -293,21 +309,46 @@ function pumpBroadcastQueue() {
 }
 
 function getFilteredStalls() {
-  return state.stalls.filter((s) => {
-    if (state.activeCat === "全部") return true;
-    if (state.activeCat === "已收藏") return state.favorites.has(s.id);
-    return s.category === state.activeCat;
-  });
+  if (state.onlyFavs) {
+    return state.stalls.filter((s) => state.favorites.has(s.id));
+  }
+  return state.stalls;
 }
 
 function renderAll() {
   updateHeaderWallet(false);
 
   const openTasks = state.tasks.filter((t) => t.status === "open");
-  document.getElementById("openTaskCount").textContent = String(openTasks.length);
+  const openTaskEl = document.getElementById("openTaskCount");
+  if (openTaskEl) openTaskEl.textContent = String(openTasks.length);
+
+  const favCountEl = document.getElementById("favCount");
+  if (favCountEl) favCountEl.textContent = String(state.favorites.size);
+
+  const favBanner = document.getElementById("favFilterBanner");
+  if (favBanner) {
+    if (state.onlyFavs && state.favorites.size === 0) {
+      state.onlyFavs = false;
+    }
+    favBanner.hidden = !state.onlyFavs;
+  }
 
   const filtered = getFilteredStalls();
   const syncedPulses = { ...(state.pulses || {}) };
+  for (const [sId, pulse] of Object.entries(syncedPulses)) {
+    if (pulse.event === "wave" && pulse.lastLitAt && state.seenWaveAt[sId] !== pulse.lastLitAt) {
+      const firstInit = state.seenWaveAt[sId] === undefined;
+      state.seenWaveAt[sId] = pulse.lastLitAt;
+      if (!firstInit && mapRenderer) {
+        const targetStall = state.stalls.find((s) => s.id === sId);
+        if (targetStall) {
+          const pos = mapRenderer.getStallScreenPos(targetStall);
+          mapRenderer.addRipple(pos.x, pos.y, "#c98b2d");
+          showToast(`线下摊前挥手互动：「${targetStall.name}」热度升温`);
+        }
+      }
+    }
+  }
   for (const litId of getLitStallIds()) {
     syncedPulses[litId] = {
       ...(syncedPulses[litId] || { count: 1 }),
@@ -324,42 +365,66 @@ function renderAll() {
   });
 
   renderFieldLamps();
-  renderHardwareMonitor();
 }
 
-function renderHardwareMonitor() {
-  const bulb = document.getElementById("hwBulb");
-  const txt = document.getElementById("hwStatusText");
-  const entries = Object.entries(state.pulses || {});
-  const activeEntry = entries.find(([, p]) => p.active);
-  if (activeEntry) {
-    const [sId, p] = activeEntry;
-    const st = state.stalls.find((x) => x.id === sId);
-    bulb.classList.add("on");
-    txt.textContent = `实体灯已触发：${st ? st.name : sId}（累计 ${p.count} 次）`;
-  } else {
-    bulb.classList.remove("on");
-    const totalCount = entries.reduce((sum, [, p]) => sum + (p.count || 0), 0);
-    txt.textContent =
-      totalCount > 0
-        ? `实体摊头灯笼 · 已联动 ${totalCount} 次`
-        : `实体摊头灯笼 · 轮询待命`;
-  }
-}
-
-// 打开摊位详情对话框（纯粹游客视角：主标题领衔、右上角星标收藏、无冗余状态词与后台按钮）
+// 打开摊位详情对话框（直接点选风物下单、点赞播报硬件、星标收藏与社区分享）
 function openStallDetail(stallId) {
   state.selectedStallId = stallId;
   const s = state.stalls.find((x) => x.id === stallId);
   if (!s) return;
   const isFav = state.favorites.has(s.id);
+  const isLiked = state.likedStalls.has(s.id);
   const stallTasks = state.tasks.filter((t) => t.stallId === s.id);
   const iconName = resolveStallIconName(s);
+  const goods =
+    Array.isArray(s.goods) && s.goods.length
+      ? s.goods
+      : [{ id: `${s.id}-g1`, name: `${s.name}主打风物`, spec: "市集精选 1 份", price: 5 }];
+
+  const qtyByItem = new Map(goods.map((g, idx) => [g.id, idx === 0 ? 1 : 0]));
 
   const walletBadge =
     s.walletMode === "vendor_direct"
       ? `<span class="status-tag">${ico("check", "ico-xs")}<span>稻米直连摊主钱包</span></span>`
       : "";
+
+  const goodsSectionHtml = `
+    <section class="goods-section" aria-label="摊位在售风物与直接下单">
+      <div class="goods-section-head">
+        <span class="goods-section-title">${ico("bag", "ico-sm")}<span>风物直购 · 现场下单</span></span>
+        <span class="meta">选用稻米下单支持摊主</span>
+      </div>
+      <div class="divided-list" id="goodsList">
+        ${goods
+          .map(
+            (g) => `
+          <div class="goods-row" data-item-id="${escapeHtml(g.id)}">
+            <div class="goods-info">
+              <div class="goods-name">${escapeHtml(g.name)}</div>
+              <div class="goods-spec">${escapeHtml(g.spec || "市集直供 1 份")}</div>
+            </div>
+            <div class="goods-right">
+              <span class="goods-price-val">${Number(g.price) || 1} 稻米</span>
+              <div class="qty-stepper">
+                <button type="button" class="qty-btn" data-act="dec" data-item-id="${escapeHtml(g.id)}" aria-label="减少 ${escapeHtml(g.name)} 数量">−</button>
+                <span class="qty-val" data-qty-for="${escapeHtml(g.id)}">${qtyByItem.get(g.id) || 0}</span>
+                <button type="button" class="qty-btn" data-act="inc" data-item-id="${escapeHtml(g.id)}" aria-label="增加 ${escapeHtml(g.name)} 数量">+</button>
+              </div>
+            </div>
+          </div>
+        `
+          )
+          .join("")}
+      </div>
+      <div class="order-checkout-bar">
+        <input type="text" class="order-note-input" id="orderNoteInput" maxlength="80" placeholder="备注需求（选填：如现取 / 邮寄地址 / 少糖等）" />
+        <button type="button" class="gold" id="placeOrderBtn">
+          ${ico("wheat", "ico-sm")}
+          <span id="placeOrderBtnText">立即用稻米下单</span>
+        </button>
+      </div>
+    </section>
+  `;
 
   const tasksHtml = stallTasks.length
     ? `
@@ -405,7 +470,7 @@ function openStallDetail(stallId) {
         </svg>
         <figcaption class="stall-plate-caption" role="status">
           <span class="stall-plate-dot" aria-hidden="true"></span>
-          <span class="stall-plate-text">摊头风灯待机</span>
+          <span class="stall-plate-text"></span>
         </figcaption>
       </figure>
     `
@@ -444,12 +509,14 @@ function openStallDetail(stallId) {
       <div><strong>逛集向导：</strong>${escapeHtml(s.aiPitch)}</div>
     </div>
 
+    ${goodsSectionHtml}
+
     ${tasksHtml}
 
-    <div class="actions-row">
-      <button type="button" class="gold" id="payRiceBtn">
-        ${ico("wheat", "ico-sm")}
-        <span>送 1 粒稻米点亮摊位</span>
+    <div class="actions-row detail-sub-actions">
+      <button type="button" class="like-btn ${isLiked ? "liked" : ""}" id="likeStallBtn">
+        ${ico("heart", "ico-sm")}
+        <span>点赞支持</span>
       </button>
       <button type="button" id="shareStallBtn">
         ${ico("megaphone", "ico-sm")}
@@ -458,22 +525,67 @@ function openStallDetail(stallId) {
     </div>
   `;
 
+  const updateOrderSummary = () => {
+    let totalQty = 0;
+    let totalRice = 0;
+    for (const g of goods) {
+      const q = qtyByItem.get(g.id) || 0;
+      totalQty += q;
+      totalRice += q * (Number(g.price) || 1);
+    }
+    const orderBtn = document.getElementById("placeOrderBtn");
+    const orderTxt = document.getElementById("placeOrderBtnText");
+    if (orderBtn) orderBtn.disabled = pendingRice.has(s.id) || totalQty === 0;
+    if (orderTxt) {
+      orderTxt.textContent =
+        totalQty > 0 ? `立即用稻米下单（${totalRice} 稻米）` : "请先选择风物数量";
+    }
+  };
+
+  sheet.querySelectorAll(".qty-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const itemId = btn.dataset.itemId;
+      const cur = qtyByItem.get(itemId) || 0;
+      const next = btn.dataset.act === "inc" ? Math.min(20, cur + 1) : Math.max(0, cur - 1);
+      qtyByItem.set(itemId, next);
+      const valEl = sheet.querySelector(`[data-qty-for="${CSS.escape(itemId)}"]`);
+      if (valEl) valEl.textContent = String(next);
+      updateOrderSummary();
+    });
+  });
+
   document.getElementById("closeDetailBtn").onclick = () => closeDialog("detailDialog");
-  const payButton = document.getElementById("payRiceBtn");
-  payButton.disabled = pendingRice.has(s.id);
-  payButton.onclick = async () => {
+
+  const orderButton = document.getElementById("placeOrderBtn");
+  orderButton.onclick = async () => {
     if (pendingRice.has(s.id)) return;
+    const pickedItems = goods
+      .map((g) => ({
+        itemId: g.id,
+        name: g.name,
+        price: Number(g.price) || 1,
+        qty: qtyByItem.get(g.id) || 0,
+      }))
+      .filter((it) => it.qty > 0);
+    if (!pickedItems.length) {
+      showToast("请先选择要下单的风物");
+      return;
+    }
+    const orderNote = document.getElementById("orderNoteInput")?.value.trim() || "";
     pendingRice.add(s.id);
-    payButton.disabled = true;
+    orderButton.disabled = true;
     try {
-      await lightStallWithRice(s.id);
+      await checkoutStallOrder(s.id, pickedItems, orderNote);
     } finally {
       pendingRice.delete(s.id);
-      const currentPayBtn = document.getElementById("payRiceBtn");
-      if (currentPayBtn && state.selectedStallId === s.id) {
-        currentPayBtn.disabled = false;
+      if (state.selectedStallId === s.id) {
+        updateOrderSummary();
       }
     }
+  };
+
+  document.getElementById("likeStallBtn").onclick = async () => {
+    await likeStall(s.id);
   };
   document.getElementById("shareStallBtn").onclick = () => openShareModal(s.id);
   document.getElementById("favStallBtn").onclick = () => {
@@ -493,65 +605,150 @@ function openStallDetail(stallId) {
     btn.addEventListener("click", () => handleAcceptTask(btn.dataset.taskId, true));
   });
 
+  updateOrderSummary();
   openDialog("detailDialog");
   renderAll();
 }
 
-// 送出稻米点亮摊位（支持直连 xjdao.net 收银台 或 演示点亮）
-async function lightStallWithRice(stallId) {
+// 线上点赞摊位 → 触发线下硬件麦克风语音播报「有人给我们点赞啦」
+async function likeStall(stallId) {
   const stall = state.stalls.find((s) => s.id === stallId);
   if (!stall) return;
+  const res = await postStateAction({
+    action: "like_stall",
+    stallId,
+    userName: getActorName(),
+  });
+  if (res?.ok) {
+    state.likedStalls.add(stallId);
+    const btn = document.getElementById("likeStallBtn");
+    if (btn) btn.classList.add("liked");
+    const pos = mapRenderer?.getStallScreenPos(stall);
+    if (pos) mapRenderer?.addRipple(pos.x, pos.y, "#c98b2d");
+    renderFieldLamps();
+    showToast(`已点赞支持「${stall.name}」，硬件已播报「有人给我们点赞啦」`);
+  }
+}
+
+// 摊位直接用稻米下单（支持直连 xjdao.net 收银台 或 演示下单）
+async function checkoutStallOrder(stallId, items, orderNote = "") {
+  const stall = state.stalls.find((s) => s.id === stallId);
+  if (!stall) return;
+
+  const totalRice = items.reduce((sum, it) => sum + it.qty * (Number(it.price) || 1), 0);
+  const orderSummary = items
+    .map((it) => `${it.name}${it.qty > 1 ? ` ×${it.qty}` : ""}`)
+    .join("、")
+    .slice(0, 80);
 
   const canUseRealCheckout =
     stall.walletMode === "vendor_direct" || stall.walletMode === "env_fallback";
 
   if (!canUseRealCheckout) {
     const data = await postStateAction({
-      action: "demo_light_stall",
+      action: "create_order",
       stallId,
-      amount: 1,
+      items: items.map((it) => ({ itemId: it.itemId, qty: it.qty })),
+      orderNote,
       userName: getActorName(),
     });
     if (data?.ok) {
-      const hadRice = state.riceBag > 0;
+      const hadRice = state.riceBag >= totalRice;
       if (hadRice) {
-        state.riceBag = Math.max(0, state.riceBag - 1);
+        state.riceBag = Math.max(0, state.riceBag - totalRice);
         saveUserLocal();
         updateHeaderWallet(false);
       }
-      if (!stall.photo && state.selectedStallId === stallId) {
-        await closeDialog("detailDialog");
-      }
       mapRenderer?.triggerRiceFlight(stallId, {
         fromTop: hadRice,
-        label: "+3 点亮风灯",
+        label: `下单 ${totalRice} 稻米`,
       });
       renderFieldLamps();
-      showToast(`已为「${stall.name}」送出稻米点亮风灯（绑定 xjdao.net 密钥后可跳转真实收银台）`);
+      showToast(`已下单「${orderSummary}」（${totalRice} 稻米）`);
     }
     return;
   }
 
-  showToast("正在连接 xjdao.net 测试站创建摊主收款单…");
+  showToast("正在连接 xjdao.net 创建风物订单…");
   try {
     const resp = await fetch("/api/payment-create", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         stallId,
-        amount: "1",
+        amount: String(totalRice),
+        orderSummary,
+        orderNote,
         userName: getActorName(),
       }),
     });
     const data = await resp.json();
     if (!resp.ok || !data.checkoutUrl) {
-      showToast("建单提示：" + (data.message || data.error || "请检查密钥配置"));
+      showToast("下单提示：" + (data.message || data.error || "请检查收款密钥配置"));
       return;
     }
     window.location.href = data.checkoutUrl;
   } catch {
     showToast("连接 xjdao.net 超时，请稍后重试");
   }
+}
+
+function openFavoritesModal() {
+  renderFavoritesModalContent();
+  openDialog("favoritesDialog");
+}
+
+function renderFavoritesModalContent() {
+  const favStalls = state.stalls.filter((s) => state.favorites.has(s.id));
+  const toolbar = document.getElementById("favoritesToolbar");
+  const countEl = document.getElementById("favoritesModalCount");
+  const filterBtn = document.getElementById("toggleFavMapFilterBtn");
+  const listEl = document.getElementById("favoritesListContainer");
+
+  if (countEl) countEl.textContent = String(favStalls.length);
+  if (toolbar) toolbar.hidden = favStalls.length === 0;
+  if (filterBtn) {
+    filterBtn.textContent = state.onlyFavs ? "在地图显示全部摊位" : "只在地图显示收藏";
+  }
+
+  if (!favStalls.length) {
+    listEl.innerHTML = `<div class="meta" style="padding:18px 0;">还没有收藏的摊位，在地图点击任意摊位，点亮右上角星标即可收存。</div>`;
+    return;
+  }
+
+  listEl.innerHTML = favStalls
+    .map(
+      (s) => `
+      <div class="list-row">
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:14px;font-weight:600;color:var(--ink);">${escapeHtml(s.name)}</div>
+          <div class="meta">${escapeHtml(s.boothId || "")} · ${escapeHtml(s.node)}</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+          <button type="button" class="gold fav-visit-btn" data-stall-id="${escapeHtml(s.id)}">进摊选购</button>
+          <button type="button" class="fav-remove-btn" data-stall-id="${escapeHtml(s.id)}" title="取消收藏" aria-label="取消收藏 ${escapeHtml(s.name)}">${ico("close", "ico-xs")}</button>
+        </div>
+      </div>
+    `
+    )
+    .join("");
+
+  listEl.querySelectorAll(".fav-visit-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const targetId = btn.dataset.stallId;
+      await closeDialog("favoritesDialog");
+      openStallDetail(targetId);
+    });
+  });
+
+  listEl.querySelectorAll(".fav-remove-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.favorites.delete(btn.dataset.stallId);
+      saveUserLocal();
+      renderFavoritesModalContent();
+      renderAll();
+    });
+  });
 }
 
 // 互助任务大厅渲染与一键接受任务涨稻米
@@ -829,6 +1026,8 @@ async function handleSubmitStall() {
   const node = document.getElementById("fNode").value.trim() || "大理·苍洱乡建节点";
   const distanceKm = Number(document.getElementById("fDistanceKm").value) || 35;
   const category = document.getElementById("fCat").value;
+  const goodName = document.getElementById("fGoodName")?.value.trim() || "";
+  const goodPrice = Number(document.getElementById("fGoodPrice")?.value) || 5;
   const story = document.getElementById("fStory").value.trim();
   const paymentKey = document.getElementById("fPaymentKey").value.trim();
   const firstTaskTitle = document.getElementById("fFirstTask").value.trim();
@@ -846,6 +1045,8 @@ async function handleSubmitStall() {
     node,
     distanceKm,
     category,
+    goodName,
+    goodPrice,
     story,
     photoDataUrl: pendingPhotoDataUrl,
     paymentKey,
@@ -1237,10 +1438,6 @@ function bindGlobalUI() {
   });
 
   document.getElementById("authLoginBtn").onclick = () => {
-    if (!state.auth.oauthConfigured) {
-      showToast("尚未配置 xjdao OAuth 凭证（请前往 xjdao.net/developer/oauth 登记后填入 Vercel）");
-      return;
-    }
     window.location.href = "/api/auth-login";
   };
 
@@ -1254,15 +1451,119 @@ function bindGlobalUI() {
     showToast("已退出乡建 DAO 登录");
   };
 
-  document.getElementById("openTasksBtn").onclick = openTaskModal;
+  // 右上角单一方框悬浮/点击菜单（使用原生 Popover API + 显式 source 锚定 + 渐进降级）
+  const menuTrigger = document.getElementById("menuTriggerBtn");
+  const menuPanel = document.getElementById("marketMenuPopover");
+  const hasNativePopover = Object.hasOwn(HTMLElement.prototype, "popover");
+  let menuHoverCloseTimer = null;
+  let openedByMouseHoverAt = 0;
+
+  const isMenuOpen = () => {
+    if (!menuPanel) return false;
+    if (hasNativePopover) return menuPanel.matches(":popover-open");
+    return menuPanel.hasAttribute("data-popover-open");
+  };
+
+  const openMenuPopover = () => {
+    clearTimeout(menuHoverCloseTimer);
+    if (!menuPanel || isMenuOpen()) return;
+    if (hasNativePopover) {
+      try {
+        menuPanel.showPopover({ source: menuTrigger || undefined });
+      } catch {}
+    } else {
+      menuPanel.setAttribute("data-popover-open", "");
+    }
+  };
+
+  const hideMenuPopover = () => {
+    clearTimeout(menuHoverCloseTimer);
+    if (!menuPanel || !isMenuOpen()) return;
+    if (hasNativePopover) {
+      try {
+        menuPanel.hidePopover();
+      } catch {}
+    } else {
+      menuPanel.removeAttribute("data-popover-open");
+    }
+  };
+
+  if (menuTrigger && menuPanel) {
+    if (hasNativePopover) {
+      // 若鼠标刚通过悬浮打开菜单并紧接着点击触发按钮，阻止原生 popovertarget 立刻把它反关
+      menuTrigger.addEventListener("click", (e) => {
+        if (e.detail > 0 && Date.now() - openedByMouseHoverAt < 650 && isMenuOpen()) {
+          e.preventDefault();
+        }
+      });
+    } else {
+      menuTrigger.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (isMenuOpen()) hideMenuPopover();
+        else openMenuPopover();
+      });
+      document.addEventListener("click", (e) => {
+        if (isMenuOpen() && !menuPanel.contains(e.target) && e.target !== menuTrigger) {
+          hideMenuPopover();
+        }
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && isMenuOpen()) hideMenuPopover();
+      });
+    }
+
+    // 仅鼠标指针触发悬浮展开（触摸点击交由原生 click / popovertarget 一次直开）
+    const scheduleClose = () => {
+      clearTimeout(menuHoverCloseTimer);
+      menuHoverCloseTimer = setTimeout(hideMenuPopover, 180);
+    };
+    menuTrigger.addEventListener("pointerenter", (e) => {
+      if (e.pointerType !== "mouse") return;
+      if (!isMenuOpen()) openedByMouseHoverAt = Date.now();
+      openMenuPopover();
+    });
+    menuTrigger.addEventListener("pointerleave", (e) => {
+      if (e.pointerType === "mouse") scheduleClose();
+    });
+    menuPanel.addEventListener("pointerenter", (e) => {
+      if (e.pointerType === "mouse") clearTimeout(menuHoverCloseTimer);
+    });
+    menuPanel.addEventListener("pointerleave", (e) => {
+      if (e.pointerType === "mouse") scheduleClose();
+    });
+  }
+
+  document.getElementById("openTasksBtn").onclick = () => {
+    hideMenuPopover();
+    openTaskModal();
+  };
   document.getElementById("toggleNewTaskFormBtn").onclick = () => {
     const box = document.getElementById("newTaskFormBox");
     box.hidden = !box.hidden;
   };
   document.getElementById("submitNewTaskBtn").onclick = handleCreateTask;
 
-  // 点击顶栏唯一的「摊主入驻」按钮 → 弹出入驻二维码，扫码后进入独立表单页
-  document.getElementById("openOnboardBtn").onclick = () => openQrStandeeModal("");
+  document.getElementById("openFavsBtn").onclick = () => {
+    hideMenuPopover();
+    openFavoritesModal();
+  };
+  document.getElementById("toggleFavMapFilterBtn").onclick = async () => {
+    state.onlyFavs = !state.onlyFavs;
+    renderAll();
+    await closeDialog("favoritesDialog");
+    showToast(state.onlyFavs ? "地图已切换为仅显示已收藏摊位" : "已恢复显示全部市集摊位");
+  };
+  document.getElementById("clearFavFilterBtn").onclick = () => {
+    state.onlyFavs = false;
+    renderAll();
+    showToast("已恢复显示全部市集摊位");
+  };
+
+  // 点击菜单中「摊主入驻」→ 弹出入驻二维码，扫码后进入独立表单页
+  document.getElementById("openOnboardBtn").onclick = () => {
+    hideMenuPopover();
+    openQrStandeeModal("");
+  };
   document.getElementById("downloadStandeeBtn").onclick = downloadStandeeImage;
   document.getElementById("jumpToOnboardBtn").onclick = async () => {
     await closeDialog("qrStandeeDialog");
@@ -1310,34 +1611,19 @@ function bindGlobalUI() {
     a.click();
   };
 
-  document.getElementById("openShareGlobalBtn").onclick = () => openShareModal(null);
+  document.getElementById("openShareGlobalBtn").onclick = () => {
+    hideMenuPopover();
+    openShareModal(null);
+  };
   document.getElementById("shareTextInput").addEventListener("input", (e) => {
     document.getElementById("shareCharCount").textContent = `${[...e.target.value].length} / 300`;
   });
   document.getElementById("confirmShareBtn").onclick = handleConfirmShare;
 
-  document.getElementById("blindBoxBtn").onclick = handleBlindBox;
-
-  // 硬件灯笼手动测试按钮
-  document.getElementById("testHwPulseBtn").onclick = async () => {
-    const targetId = state.selectedStallId || state.stalls[0]?.id || "stall-puhan";
-    await fetch(`/api/hardware-pulse?stall_id=${encodeURIComponent(targetId)}`, {
-      method: "POST",
-    });
-    await fetchServerState(false);
-    mapRenderer?.triggerRiceFlight(targetId, { label: "硬件脉冲已触发" });
-    showToast(`已向「${targetId}」发送实体摊头灯笼亮灯脉冲`);
+  document.getElementById("blindBoxBtn").onclick = () => {
+    hideMenuPopover();
+    handleBlindBox();
   };
-
-  // 品类筛选
-  document.getElementById("filters").addEventListener("click", (e) => {
-    const btn = e.target.closest(".pill");
-    if (!btn) return;
-    document.querySelectorAll("#filters .pill").forEach((p) => p.classList.remove("active"));
-    btn.classList.add("active");
-    state.activeCat = btn.dataset.cat;
-    renderAll();
-  });
 }
 
 async function init() {
@@ -1352,23 +1638,14 @@ async function init() {
   updateHeaderWallet(false);
   renderAuthHeader();
 
-  // 1. 并行检测 xjdao.net 测试站环境与 OAuth 登录会话状态
+  // 1. 并行读取运行配置与 OAuth 登录会话状态
   try {
     const [cfgResp, authResp] = await Promise.all([
       fetch("/api/config"),
       fetch("/api/auth-session", { cache: "no-store" }),
     ]);
     if (cfgResp.ok) {
-      const cfg = await cfgResp.json();
-      state.riceConfig = cfg;
-      const badge = document.getElementById("envBadge");
-      const badgeText = document.getElementById("envBadgeText");
-      if (cfg.configured) {
-        badgeText.textContent = "已连 xjdao.net 测试站";
-        badge.classList.add("live");
-      } else {
-        badgeText.textContent = "测试站待配密钥 · 支持摊主独立绑码";
-      }
+      state.riceConfig = await cfgResp.json();
     }
     if (authResp.ok) {
       const authData = await authResp.json();
@@ -1391,10 +1668,12 @@ async function init() {
   const targetStall = qs.get("stall");
   const authStatus = qs.get("auth_status");
   const authError = qs.get("auth_error");
+  const missingVars = qs.get("missing") || "";
   const riceStatus = qs.get("rice_status");
   const litStall = qs.get("lit_stall");
   const txId = qs.get("tx_id");
   const walletMode = qs.get("wallet_mode");
+  const orderSummary = qs.get("order_summary") || "";
 
   if (mode === "onboard") {
     openOnboardModal(true, boothParam);
@@ -1406,8 +1685,11 @@ async function init() {
     showToast(`已登录乡建 DAO（${getActorName()}）`);
     window.history.replaceState({}, "", "/");
   } else if (authError) {
+    const missingDesc = missingVars
+      ? `（Production 环境未读到 ${missingVars.replace("client_id", "XJDAO_CLIENT_ID").replace("client_secret", "XJDAO_CLIENT_SECRET")}）`
+      : "（请检查 Vercel Production 环境变量并 Redeploy）";
     const errMsgMap = {
-      not_configured: "尚未配置 xjdao OAuth 凭证（请先到 xjdao.net/developer/oauth 登记）",
+      not_configured: `服务端未读取到 OAuth 凭证${missingDesc}`,
       access_denied: "已取消乡建 DAO 登录授权",
       invalid_state: "登录校验已过期，请重新点击登录",
       token_exchange_failed: "换取登录令牌失败，请核对 client_secret 与回调地址",
@@ -1419,13 +1701,14 @@ async function init() {
     setTimeout(() => {
       mapRenderer?.triggerRiceFlight(litStall, {
         count: 6,
-        label: "xjdao 支付成功",
+        label: "下单支付成功",
       });
       if (s) openStallDetail(litStall);
       const destMsg =
-        walletMode === "vendor_direct" ? "稻米已直达摊主个人钱包" : "测试站核验通过";
+        walletMode === "vendor_direct" ? "稻米已直达摊主钱包" : "核验通过";
+      const orderDesc = orderSummary ? `「${orderSummary}」已下单` : `已支持「${s?.name || litStall}」`;
       showToast(
-        `支付成功，已点亮「${s?.name || litStall}」（${destMsg}${txId ? ` · 交易号 ${txId.slice(0, 8)}…` : ""}）`
+        `${orderDesc}（${destMsg}${txId ? ` · 交易号 ${txId.slice(0, 8)}…` : ""}）`
       );
     }, 350);
     window.history.replaceState({}, "", "/");

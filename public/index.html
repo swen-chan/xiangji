@@ -146,111 +146,99 @@
         <path d="m8 9 4-4 4 4" />
         <path d="M5 19h14" />
       </symbol>
+      <symbol id="ico-heart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 20s-7-4.5-8.5-9.2C2.3 7.2 4.9 4.5 8 4.5c1.8 0 3.2.9 4 2.2.8-1.3 2.2-2.2 4-2.2 3.1 0 5.7 2.7 4.5 6.3C19 15.5 12 20 12 20Z" />
+      </symbol>
+      <symbol id="ico-bag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 8h12l1 12H5L6 8Z" />
+        <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+      </symbol>
     </defs>
   </svg>
 
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="toast" id="toast" popover="manual" role="status" aria-live="polite"></div>
 
-  <div class="app" id="appRoot">
-    <header class="top-header">
-      <div class="brand">
-        <a class="dao-logo-link" href="https://xjdao.net" target="_blank" rel="noopener noreferrer" title="乡建 DAO 社区">
-          <img class="dao-logo-img" src="/art/xjdao-logo.png" alt="乡建 DAO" width="38" height="38" fetchpriority="high" />
-        </a>
-        <div class="brand-title-wrap">
-          <h1 id="appTitle" tabindex="-1">
-            乡集
-            <span class="env-dot-tag" id="envBadge">
-              <span class="status-dot" id="envStatusDot"></span>
-              <span id="envBadgeText">连接 xjdao.net 测试站中…</span>
-            </span>
-          </h1>
-          <p>大理苍洱乡建市集活地图 · 以图记乡，以米连人，让每一次赶集成为长期互助</p>
-        </div>
+  <main class="map-viewport" id="appRoot">
+    <div class="map-stage" id="mapStage">
+      <!-- 仅在筛选「只看收藏」时出现的克制复位条 -->
+      <div class="fav-filter-banner" id="favFilterBanner" hidden>
+        <span>当前仅显示已收藏摊位</span>
+        <button type="button" class="text-link-btn" id="clearFavFilterBtn">显示全部</button>
       </div>
 
-      <div class="header-actions">
-        <span class="rice-bag-pill" id="riceBagBadge" title="参与市集互助任务获赠的体验稻米">
-          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-wheat"></use></svg>
-          <span id="riceBagCount">6 稻米</span>
-        </span>
-        <button type="button" class="auth-btn" id="authLoginBtn">
+      <!-- 主界面 3 秒自动淡出任务广播槽 -->
+      <div class="task-broadcast-slot" id="broadcastSlot" aria-live="polite"></div>
+
+      <!-- 多层动态活舆图画布 + 摊位风灯层 -->
+      <canvas id="mapCanvasSurface"></canvas>
+      <div id="pinsLayer"></div>
+
+      <!-- 左上角浮层：纯粹乡建 DAO 印章与《乡集》刊头 -->
+      <header class="corner-brand">
+        <a class="dao-logo-link" href="https://xjdao.net" target="_blank" rel="noopener noreferrer" title="乡建 DAO 社区">
+          <img class="dao-logo-img" src="/art/xjdao-logo.png" alt="乡建 DAO" width="34" height="34" fetchpriority="high" />
+        </a>
+        <h1 id="appTitle" tabindex="-1">乡集</h1>
+      </header>
+
+      <!-- 右上角浮层：真实登录态 + 单一方框悬浮菜单 -->
+      <div class="corner-controls">
+        <button type="button" class="square-auth-btn" id="authLoginBtn">
           <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-user"></use></svg>
           <span>登录乡建 DAO</span>
         </button>
-        <div class="user-session-pill" id="userSessionBox" hidden>
-          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-user"></use></svg>
+        <div class="square-session-box" id="userSessionBox" hidden>
           <span id="userHandleLabel">@handle</span>
           <button type="button" class="text-link-btn" id="authLogoutBtn">退出</button>
         </div>
-        <button type="button" class="soft-gold" id="openTasksBtn">
-          <svg class="ico" aria-hidden="true"><use href="#ico-hands"></use></svg>
-          <span>互助任务</span>
-          <span class="count-badge" id="openTaskCount">0</span>
-        </button>
-        <button type="button" class="primary" id="openOnboardBtn">
-          <svg class="ico" aria-hidden="true"><use href="#ico-plus"></use></svg>
-          <span>摊主入驻</span>
-        </button>
-      </div>
-    </header>
 
-    <div class="toolbar">
-      <div class="filters" id="filters" role="group" aria-label="风物品类筛选">
-        <button type="button" class="pill active" data-cat="全部">全部风物</button>
-        <button type="button" class="pill" data-cat="生态农产">
-          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-wheat"></use></svg>
-          <span>生态农产</span>
+        <button
+          type="button"
+          class="square-menu-btn"
+          id="menuTriggerBtn"
+          popovertarget="marketMenuPopover"
+          aria-label="市集菜单"
+        >
+          <span class="square-menu-mark" aria-hidden="true"></span>
+          <span>市集目录</span>
         </button>
-        <button type="button" class="pill" data-cat="美食饮品">
-          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-tea"></use></svg>
-          <span>美食饮品</span>
-        </button>
-        <button type="button" class="pill" data-cat="手作器物">
-          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-craft"></use></svg>
-          <span>手作器物</span>
-        </button>
-        <button type="button" class="pill" data-cat="已收藏">
-          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-star"></use></svg>
-          <span>已收藏</span>
-        </button>
-      </div>
-    </div>
 
-    <div class="map-card">
-      <div class="map-stage" id="mapStage">
-        <!-- 主界面 3 秒自动淡出任务广播槽 -->
-        <div class="task-broadcast-slot" id="broadcastSlot" aria-live="polite"></div>
-
-        <!-- 多层动态活舆图画布 + 摊位风灯层 -->
-        <canvas id="mapCanvasSurface"></canvas>
-        <div id="pinsLayer"></div>
-
-        <!-- 左下角：ESP32 实体摊头灯笼硬件脉冲数字孪生 -->
-        <div class="hw-twin-bar" id="hwTwinBar" title="对应接口 GET /api/hardware-pulse">
-          <span class="hw-bulb" id="hwBulb"></span>
-          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-lantern"></use></svg>
-          <span id="hwStatusText">实体摊头灯笼 · 待机</span>
-          <button type="button" class="hw-mini-btn" id="testHwPulseBtn">
-            <svg class="ico ico-xs" aria-hidden="true"><use href="#ico-bolt"></use></svg>
-            <span>试亮灯</span>
+        <nav id="marketMenuPopover" popover="auto" class="square-menu-panel" aria-label="市集功能目录">
+          <button type="button" class="square-menu-item" id="openOnboardBtn">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-plus"></use></svg>
+            <span class="menu-item-label">摊主入驻</span>
+            <span class="menu-item-meta">扫码</span>
           </button>
-        </div>
-
-        <!-- 右下角：社区动态与缘分盲盒 -->
-        <div class="map-float">
-          <button type="button" id="openShareGlobalBtn">
-            <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-megaphone"></use></svg>
-            <span>发社区动态</span>
+          <button type="button" class="square-menu-item" id="openTasksBtn">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-hands"></use></svg>
+            <span class="menu-item-label">互助任务</span>
+            <span class="menu-item-meta tabular" id="openTaskCount">0</span>
           </button>
-          <button type="button" class="gold" id="blindBoxBtn">
+          <button type="button" class="square-menu-item" id="openFavsBtn">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-star"></use></svg>
+            <span class="menu-item-label">收藏</span>
+            <span class="menu-item-meta tabular" id="favCount">0</span>
+          </button>
+
+          <div class="menu-divider" role="separator"></div>
+
+          <button type="button" class="square-menu-item subtle" id="blindBoxBtn">
             <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-lot"></use></svg>
-            <span>缘分盲盒</span>
+            <span class="menu-item-label">缘分盲盒</span>
           </button>
-        </div>
+          <button type="button" class="square-menu-item subtle" id="openShareGlobalBtn">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-megaphone"></use></svg>
+            <span class="menu-item-label">发社区动态</span>
+          </button>
+
+          <div class="menu-footer" id="riceBagBadge">
+            <span>体验稻米</span>
+            <strong class="tabular" id="riceBagCount">6 稻米</strong>
+          </div>
+        </nav>
       </div>
     </div>
-  </div>
+  </main>
 
   <!-- 1. 摊位详情模态对话框（原生 <dialog>，支持 Esc 与背景轻点关闭） -->
   <dialog class="modal-dialog" id="detailDialog" closedby="any" aria-labelledby="detailDialogTitle">
@@ -396,6 +384,17 @@
         <div class="form-hint">支持手机相册选图或现场拍照，自动在本地压缩优化。</div>
       </div>
 
+      <div class="form-row-2">
+        <div class="form-group">
+          <label for="fGoodName">主打在售风物（选填，供游客直接下单）</label>
+          <input id="fGoodName" placeholder="例如：喜洲古法红糖块（300g罐装）" />
+        </div>
+        <div class="form-group">
+          <label for="fGoodPrice">单价（稻米）</label>
+          <input type="number" id="fGoodPrice" min="1" max="200" value="5" />
+        </div>
+      </div>
+
       <div class="form-group">
         <label for="fStory">主打风物与乡土故事 *</label>
         <textarea id="fStory" rows="3" placeholder="例如：自家生态甘蔗古法熬制的老红糖，无添加，欢迎来摊位尝一块热姜糖水。"></textarea>
@@ -470,6 +469,24 @@
   <!-- 6. 缘分盲盒签文对话框 -->
   <dialog class="modal-dialog modal-narrow" id="fortuneDialog" closedby="any" aria-labelledby="fortuneDialogTitle">
     <div class="fortune-sheet" id="fortuneCardBox"></div>
+  </dialog>
+
+  <!-- 7. 已收藏摊位对话框 -->
+  <dialog class="modal-dialog modal-narrow" id="favoritesDialog" closedby="any" aria-labelledby="favoritesDialogTitle">
+    <div class="dialog-head">
+      <div>
+        <h1 id="favoritesDialogTitle">已收藏摊位</h1>
+        <p class="dialog-sub">点选摊位可直达详情选购风物，或仅在地图标出心仪摊头</p>
+      </div>
+      <button type="button" class="icon-close-btn" data-close="favoritesDialog" aria-label="关闭收藏窗口" autofocus>
+        <svg class="ico" aria-hidden="true"><use href="#ico-close"></use></svg>
+      </button>
+    </div>
+    <div class="task-toolbar-row" id="favoritesToolbar" hidden>
+      <span class="meta">已在苍洱地图收藏 <strong class="tabular" id="favoritesModalCount">0</strong> 家摊位</span>
+      <button type="button" id="toggleFavMapFilterBtn">只在地图显示收藏</button>
+    </div>
+    <div class="divided-list" id="favoritesListContainer"></div>
   </dialog>
 
   <script type="module" src="/js/app.js"></script>

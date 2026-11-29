@@ -15,6 +15,8 @@ export default async function handler(req, res) {
     const stallId = String(body.stallId || "stall-puhan").trim();
     const amount = String(body.amount || "1").trim();
     const actor = String(body.userName || "赶集伙伴").trim().slice(0, 24);
+    const orderSummary = String(body.orderSummary || "").trim().slice(0, 80);
+    const orderNote = String(body.orderNote || "").trim().slice(0, 80);
 
     if (!/^[1-9]\d{0,18}$/.test(amount)) {
       return res.status(400).json({ error: "amount 必须是规范的正整数字符串" });
@@ -76,6 +78,8 @@ export default async function handler(req, res) {
       externalOrderId,
       amount,
       actor,
+      orderSummary,
+      orderNote,
       paymentKey: activePaymentKey,
       pointId: activePointId,
       walletMode,
@@ -89,6 +93,8 @@ export default async function handler(req, res) {
       externalOrderId,
       amount,
       actor,
+      orderSummary,
+      orderNote,
       paymentKey: activePaymentKey,
       pointId: activePointId,
       walletMode,

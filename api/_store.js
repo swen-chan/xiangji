@@ -1,5 +1,44 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
+export function getOAuthConfig() {
+  const clientId = (
+    process.env.XJDAO_CLIENT_ID ||
+    process.env.XJDAO_OAUTH_CLIENT_ID ||
+    process.env.OAUTH_CLIENT_ID ||
+    process.env.CLIENT_ID ||
+    ""
+  ).trim();
+  const clientSecret = (
+    process.env.XJDAO_CLIENT_SECRET ||
+    process.env.XJDAO_OAUTH_CLIENT_SECRET ||
+    process.env.OAUTH_CLIENT_SECRET ||
+    process.env.CLIENT_SECRET ||
+    ""
+  ).trim();
+  const frontendOrigin = (
+    process.env.XJDAO_FRONTEND_ORIGIN ||
+    process.env.RICE_API_BASE_URL ||
+    "https://xjdao.net"
+  ).replace(/\/$/, "");
+  const apiOrigin = (
+    process.env.XJDAO_API_ORIGIN ||
+    process.env.RICE_API_BASE_URL ||
+    "https://xjdao.net"
+  ).replace(/\/$/, "");
+  const redirectUri = (process.env.XJDAO_REDIRECT_URI || "").trim();
+
+  return {
+    clientId,
+    clientSecret,
+    hasClientId: Boolean(clientId),
+    hasClientSecret: Boolean(clientSecret),
+    configured: Boolean(clientId && clientSecret),
+    frontendOrigin,
+    apiOrigin,
+    redirectUri,
+  };
+}
+
 // 苍山洱海田野节点坐标（保留 A01~C04 编号以兼容硬件脉冲绑定，呈自然散落分布）
 export const BOOTH_SLOTS = [
   { boothId: "A01", x: 24.0, y: 40.0 },
@@ -36,6 +75,11 @@ const DEFAULT_STALLS = [
     did: "@puhan.xjdao.net",
     story: "来自山西永济的乡村合作社，几十户农人共耕共治，带来生态冬小麦石磨面粉、古法杂粮与新青年的返乡故事。",
     aiPitch: "如果你只有 10 分钟，推荐先来 A01 展位聊聊：他们把北方麦田的合作社实践跨越山海带到了市集。",
+    goods: [
+      { id: "puhan-flour", name: "石磨生态冬小麦面粉", spec: "1kg 袋装", price: 8 },
+      { id: "puhan-grain", name: "合作社古法五谷杂粮包", spec: "500g 装", price: 5 },
+      { id: "puhan-guoba", name: "手工全麦脆锅巴", spec: "现烤 1 袋", price: 3 },
+    ],
     _paymentKey: "",
     _pointId: "",
   },
@@ -58,6 +102,11 @@ const DEFAULT_STALLS = [
     did: "@nantang.xjdao.net",
     story: "守护农家自留老品种番茄、紫糯玉米与丝瓜种，不卖工业杂交种，欢迎以种换种或用乡土故事领春播种子。",
     aiPitch: "乡建老友必打卡！一粒老种子就是一段活着的乡村记忆，欢迎来苍山脚下 A03 驿站交换种子。",
+    goods: [
+      { id: "seed-tomato", name: "农家自留老品种番茄种", spec: "春播 1 份", price: 2 },
+      { id: "seed-corn", name: "南塘紫糯玉米老种子", spec: "春播 1 份", price: 2 },
+      { id: "seed-pack", name: "四季老品种风物种子盲袋", spec: "3 种组合", price: 5 },
+    ],
     _paymentKey: "",
     _pointId: "",
   },
@@ -80,6 +129,10 @@ const DEFAULT_STALLS = [
     did: "@jingmai.xjdao.net",
     story: "林下生态共生的古树普洱与炭火陶罐烤茶，现场免费试饮一杯热茶，以茶会友、以米连心。",
     aiPitch: "位于田野中央 B02 点位！炭火烤茶香气四溢，摊主非常乐意分享景迈山林茶共生的护林故事。",
+    goods: [
+      { id: "tea-pot", name: "现场炭火陶罐烤茶", spec: "现煮 1 壶", price: 4 },
+      { id: "tea-leaf", name: "景迈山林下古树普洱散茶", spec: "50g 试饮装", price: 12 },
+    ],
     _paymentKey: "",
     _pointId: "",
   },
@@ -102,6 +155,10 @@ const DEFAULT_STALLS = [
     did: "@yinqiao.xjdao.net",
     story: "返乡农人用苍山落叶与咖啡渣基质培育的生态菌包与风干野菌，现场可近距离观察白色菌丝呼吸生长。",
     aiPitch: "好奇心爆棚的 B04 菌菇点位！可以把一盒喷水就会自己长出平菇的生态菌包领回家，展后也支持直寄。",
+    goods: [
+      { id: "mushroom-kit", name: "喷水自长平菇生态菌包", spec: "1 盒 · 自提/可寄", price: 6 },
+      { id: "mushroom-dry", name: "苍山风干野生茶树菇", spec: "100g 袋装", price: 10 },
+    ],
     _paymentKey: "",
     _pointId: "",
   },
@@ -124,6 +181,10 @@ const DEFAULT_STALLS = [
     did: "@zhoucheng.xjdao.net",
     story: "纯植物板蓝根自然发酵染缸，白族阿姐与驻村青年共创，每一块方巾与布袋都留着大理阳光与风的纹路。",
     aiPitch: "想带一件有苍洱风物温度的手作伴手礼？来茶马古道旁 C01 工坊摸摸天然植物染粗布的肌理。",
+    goods: [
+      { id: "dye-scarf", name: "板蓝根植物染纯棉方巾", spec: "手工扎染 1 条", price: 15 },
+      { id: "dye-pouch", name: "周城蓝染粗布随身束口袋", spec: "1 只", price: 9 },
+    ],
     _paymentKey: "",
     _pointId: "",
   },
@@ -146,6 +207,10 @@ const DEFAULT_STALLS = [
     did: "@gaoligong.xjdao.net",
     story: "高海拔红土蜜处理铁皮卡小粒咖啡，由咖农亲自烘焙带到市集，每一杯都在支持山野小农直采。",
     aiPitch: "午后提神首选（C03 摊位），风味偏柑橘与焦糖甜感，冲完的咖啡渣还会送去 B04 菌菇摊做生态堆肥。",
+    goods: [
+      { id: "coffee-pour", name: "红土蜜处理铁皮卡手冲", spec: "现冲 1 杯", price: 5 },
+      { id: "coffee-drip", name: "咖农自烘高黎贡挂耳包", spec: "5 袋盒装", price: 10 },
+    ],
     _paymentKey: "",
     _pointId: "",
   },
@@ -350,9 +415,14 @@ export async function ensureHydrated() {
     try {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed.stalls) && parsed.stalls.length) {
+        const defaultGoodsMap = new Map(DEFAULT_STALLS.map((d) => [d.id, d.goods]));
         globalStore.stalls = parsed.stalls.map((s) => ({
           ...s,
           photo: s.photo || DEFAULT_PHOTOS[s.id] || "",
+          goods:
+            Array.isArray(s.goods) && s.goods.length
+              ? s.goods
+              : structuredClone(defaultGoodsMap.get(s.id) || [{ id: `${s.id}-g1`, name: `${s.name}主打风物`, spec: "市集精选 1 份", price: 5 }]),
         }));
       }
       if (Array.isArray(parsed.tasks)) globalStore.tasks = parsed.tasks;
@@ -400,6 +470,8 @@ export function getPublicState() {
     pulses[stallId] = {
       active: Boolean(p.lit || (p.lastLitAt && Date.now() - p.lastLitAt < 18000)),
       pendingHardwareRead: Boolean(p.lit),
+      event: p.event || "like",
+      speech: p.speech || "",
       count: p.count || 0,
       lastLitAt: p.lastLitAt || null,
     };
@@ -454,11 +526,31 @@ export function addStall(input) {
 
   const ownerName = (input.ownerName || "新农人").trim().slice(0, 20);
   const slug = id.replace(/[^a-z0-9]/gi, "").slice(-6).toLowerCase();
+  const cleanName = String(input.name).trim().slice(0, 28);
+  const rawGoodName = String(input.goodName || "").trim().slice(0, 28);
+  const rawGoodPrice = Math.max(1, Math.min(200, Math.round(Number(input.goodPrice) || 5)));
+  const goods = rawGoodName
+    ? [
+        {
+          id: `${id}-g1`,
+          name: rawGoodName,
+          spec: String(input.goodSpec || "市集直供 1 份").trim().slice(0, 24),
+          price: rawGoodPrice,
+        },
+      ]
+    : [
+        {
+          id: `${id}-g1`,
+          name: `${cleanName}主打风物`,
+          spec: "市集精选 1 份",
+          price: 5,
+        },
+      ];
 
   const stall = {
     id,
     boothId,
-    name: String(input.name).trim().slice(0, 28),
+    name: cleanName,
     node: String(input.node || "大理乡建共创节点").trim().slice(0, 32),
     distance: distanceText,
     distanceKm,
@@ -474,7 +566,8 @@ export function addStall(input) {
     did: input.did?.trim() || `@${slug}.xjdao.net`,
     story: String(input.story).trim().slice(0, 220),
     photo: sanitizePhoto(input.photoDataUrl),
-    aiPitch: `新入驻 ${boothId} 展位！来自「${String(input.node || "大理乡建节点").trim()}」，主打${category}，欢迎用稻米点亮支持。`,
+    aiPitch: `新入驻 ${boothId} 展位！来自「${String(input.node || "大理乡建节点").trim()}」，主打${category}，欢迎逛摊选购下单。`,
+    goods,
     _paymentKey: String(input.paymentKey || "").trim(),
     _pointId: String(input.pointId || "").trim(),
   };
@@ -564,7 +657,7 @@ export function acceptTask(taskId, userName = "赶集伙伴") {
   return { task, flow, reward: task.reward };
 }
 
-export function lightStallRecord(stallId, amount = 1, actor = "赶集伙伴", txId = null) {
+export function lightStallRecord(stallId, amount = 1, actor = "赶集伙伴", txId = null, orderMeta = null) {
   if (txId && globalStore.fulfilledTxIds.has(txId)) {
     const existing = findRawStall(stallId);
     return { stall: existing, duplicate: true };
@@ -575,24 +668,84 @@ export function lightStallRecord(stallId, amount = 1, actor = "赶集伙伴", tx
   const stall = findRawStall(stallId);
   if (!stall) return { stall: null, duplicate: false };
 
-  const boost = Math.max(3, Number(amount) * 3);
+  const boost = Math.max(2, Number(amount) * 2.5);
   stall.heat = +(stall.heat + boost).toFixed(1);
   stall.daysAgo = 0;
+
+  const orderSummary = String(orderMeta?.orderSummary || "").trim();
+  const summary = orderSummary
+    ? `下单「${orderSummary}」(${amount} 稻米)`
+    : txId
+    ? `xjdao 稻米直连支持 (${amount} 稻米)`
+    : `下单支持摊位 (${amount} 稻米)`;
 
   globalStore.flows.unshift({
     id: "flow-" + Date.now().toString(36),
     fromStallId: stall.id,
     toStallId: null,
     actor: `${actor} → ${stall.name}`,
-    summary: txId ? `xjdao 稻米直连支持 (${amount} 粒)` : `送出稻米点亮风灯 (${amount} 粒)`,
+    summary,
     rice: Number(amount) || 1,
     type: "light",
     txId,
     createdAt: Date.now(),
   });
 
-  triggerHardwarePulse(stall.id);
+  triggerHardwarePulse(stall.id, { event: "like", speech: "有人给我们点赞啦" });
   return { stall, duplicate: false };
+}
+
+export function likeStallRecord(stallId, actor = "赶集伙伴") {
+  const stall = findRawStall(stallId);
+  if (!stall) return null;
+
+  stall.heat = +(Number(stall.heat || 8) + 1).toFixed(1);
+  stall.daysAgo = 0;
+
+  globalStore.flows.unshift({
+    id: "flow-" + Date.now().toString(36),
+    fromStallId: stall.id,
+    toStallId: null,
+    actor: `${String(actor || "赶集伙伴").trim().slice(0, 24)} → ${stall.name}`,
+    summary: "线上点赞支持，摊头麦克风已播报",
+    rice: 0,
+    type: "like",
+    createdAt: Date.now(),
+  });
+
+  triggerHardwarePulse(stall.id, { event: "like", speech: "有人给我们点赞啦" });
+  return { stall, speech: "有人给我们点赞啦" };
+}
+
+export function recordHardwareWave(stallId, boost = 1.5) {
+  const stall = findRawStall(stallId);
+  if (!stall) return null;
+
+  const delta = Math.max(0.5, Math.min(10, Number(boost) || 1.5));
+  stall.heat = +(Number(stall.heat || 8) + delta).toFixed(1);
+  stall.daysAgo = 0;
+
+  globalStore.flows.unshift({
+    id: "flow-" + Date.now().toString(36),
+    fromStallId: stall.id,
+    toStallId: null,
+    actor: "线下摊前挥手",
+    summary: "线下挥手互动，摊位升温",
+    rice: 0,
+    type: "wave",
+    createdAt: Date.now(),
+  });
+
+  const prev = globalStore.hardwarePulses.get(stall.id) || { count: 0 };
+  globalStore.hardwarePulses.set(stall.id, {
+    lit: false,
+    lastLitAt: Date.now(),
+    count: prev.count + 1,
+    event: "wave",
+    speech: "",
+  });
+
+  return { stall, heat: stall.heat };
 }
 
 export function addCommunityPost(input) {
@@ -665,26 +818,30 @@ export function unsealOrderContext(token) {
   }
 }
 
-export function triggerHardwarePulse(stallId) {
+export function triggerHardwarePulse(stallId, meta = {}) {
   const prev = globalStore.hardwarePulses.get(stallId) || { count: 0 };
   globalStore.hardwarePulses.set(stallId, {
     lit: true,
     lastLitAt: Date.now(),
     count: prev.count + 1,
+    event: meta.event || "like",
+    speech: meta.speech ?? "有人给我们点赞啦",
   });
 }
 
 export function consumeHardwarePulse(stallId, peekOnly = false) {
   const pulse = globalStore.hardwarePulses.get(stallId);
   if (!pulse) {
-    return { trigger: false, count: 0, lastLitAt: null };
+    return { trigger: false, event: "idle", speech: "", count: 0, lastLitAt: null };
   }
   const result = {
     trigger: pulse.lit,
+    event: pulse.event || "like",
+    speech: pulse.speech || "",
     count: pulse.count,
     lastLitAt: pulse.lastLitAt,
   };
-  // 真实 ESP32 硬件读取时消费 trigger；前端数字孪生使用 peekOnly=true 只观察不抢占信号
+  // 真实 ESP32 硬件读取时消费 trigger 并发声播报；前端只观察不抢占信号
   if (pulse.lit && !peekOnly) {
     globalStore.hardwarePulses.set(stallId, { ...pulse, lit: false });
   }

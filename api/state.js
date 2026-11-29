@@ -9,6 +9,7 @@ import {
   findRawStall,
   getPublicState,
   lightStallRecord,
+  likeStallRecord,
   persistStore,
   readCookie,
   sanitizeStall,
@@ -113,6 +114,78 @@ export default async function handler(req, res) {
       await persistStore();
       return res.status(200).json({
         ok: true,
+        stall: sanitizeStall(stall),
+        state: getPublicState(),
+      });
+    }
+
+    if (action === "like_stall") {
+      if (!body.stallId) {
+        return res.status(400).json({ error: "缺少摊位 ID" });
+      }
+      const result = likeStallRecord(String(body.stallId), body.userName || "赶集伙伴");
+      if (!result) {
+        return res.status(404).json({ error: "未找到该摊位" });
+      }
+      await persistStore();
+      return res.status(200).json({
+        ok: true,
+        stall: sanitizeStall(result.stall),
+        speech: result.speech,
+        state: getPublicState(),
+      });
+    }
+
+    if (action === "create_order") {
+      const stallId = String(body.stallId || "").trim();
+      if (!stallId) {
+        return res.status(400).json({ error: "缺少摊位 ID" });
+      }
+      const rawStall = findRawStall(stallId);
+      if (!rawStall) {
+        return res.status(404).json({ error: "未找到该摊位" });
+      }
+      const goods = Array.isArray(rawStall.goods) ? rawStall.goods : [];
+      const reqItems = Array.isArray(body.items) ? body.items : [];
+      const goodsById = new Map(goods.map((g) => [g.id, g]));
+
+      const normalized = [];
+      let totalRice = 0;
+      for (const entry of reqItems) {
+        const item = goodsById.get(String(entry?.itemId || ""));
+        const qty = Math.max(0, Math.min(20, Math.round(Number(entry?.qty) || 0)));
+        if (item && qty > 0) {
+          normalized.push({
+            itemId: item.id,
+            name: item.name,
+            qty,
+            price: Number(item.price) || 1,
+          });
+          totalRice += qty * (Number(item.price) || 1);
+        }
+      }
+
+      if (!normalized.length || totalRice <= 0) {
+        return res.status(400).json({ error: "请至少选择 1 件摊位风物" });
+      }
+
+      const orderSummary = normalized
+        .map((it) => `${it.name}${it.qty > 1 ? ` ×${it.qty}` : ""}`)
+        .join("、")
+        .slice(0, 80);
+      const orderNote = String(body.orderNote || "").trim().slice(0, 80);
+
+      const { stall } = lightStallRecord(
+        stallId,
+        totalRice,
+        body.userName || "赶集伙伴",
+        null,
+        { orderSummary, orderNote }
+      );
+      await persistStore();
+      return res.status(200).json({
+        ok: true,
+        order: { totalRice, orderSummary, orderNote, items: normalized },
         stall: sanitizeStall(stall),
         state: getPublicState(),
       });

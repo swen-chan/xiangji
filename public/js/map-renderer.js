@@ -72,6 +72,10 @@ export class CangErMapRenderer {
   _bindEvents() {
     const parent = this.canvas.parentElement;
     window.addEventListener("resize", () => this.resize());
+    if (typeof ResizeObserver !== "undefined" && parent) {
+      this._resizeObserver = new ResizeObserver(() => this.resize());
+      this._resizeObserver.observe(parent);
+    }
     parent.addEventListener("pointermove", (e) => {
       const rect = parent.getBoundingClientRect();
       this.pointer.targetX = clamp((e.clientX - rect.left) / rect.width, 0, 1);

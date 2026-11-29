@@ -1,4 +1,4 @@
-import { readCookie, unsealOrderContext } from "./_store.js";
+import { getOAuthConfig, readCookie, unsealOrderContext } from "./_store.js";
 
 export default function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -12,14 +12,15 @@ export default function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  const oauthConfigured = Boolean(
-    (process.env.XJDAO_CLIENT_ID || "").trim() && (process.env.XJDAO_CLIENT_SECRET || "").trim()
-  );
+  const oauth = getOAuthConfig();
 
   const sess = unsealOrderContext(readCookie(req, "xiangji_session"));
   if (!sess?.sub) {
     return res.status(200).json({
-      oauthConfigured,
+      oauthConfigured: oauth.configured,
+      hasOAuthClientId: oauth.hasClientId,
+      hasOAuthClientSecret: oauth.hasClientSecret,
+      vercelEnv: process.env.VERCEL_ENV || "local",
       loggedIn: false,
       user: null,
     });
@@ -31,7 +32,10 @@ export default function handler(req, res) {
 
   // 绝不向前端暴露 accessToken，仅返回已验证的身份显示信息与发帖能力标记
   return res.status(200).json({
-    oauthConfigured,
+    oauthConfigured: oauth.configured,
+    hasOAuthClientId: oauth.hasClientId,
+    hasOAuthClientSecret: oauth.hasClientSecret,
+    vercelEnv: process.env.VERCEL_ENV || "local",
     loggedIn: true,
     user: {
       sub: sess.sub,

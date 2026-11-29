@@ -91,7 +91,11 @@ export default async function handler(req, res) {
         stallId,
         Number(payment.amount) || 1,
         matchedCtx?.actor || "xjdao 赶集伙伴",
-        payment.transaction_id
+        payment.transaction_id,
+        {
+          orderSummary: matchedCtx?.orderSummary || "",
+          orderNote: matchedCtx?.orderNote || "",
+        }
       );
       await persistStore();
     }
@@ -107,6 +111,9 @@ export default async function handler(req, res) {
       amount: String(payment.amount || "1"),
       wallet_mode: matchedCtx?.walletMode || (stall?._paymentKey ? "vendor_direct" : "env_fallback"),
     });
+    if (matchedCtx?.orderSummary) {
+      params.set("order_summary", matchedCtx.orderSummary);
+    }
     if (payment.transaction_id) {
       params.set("tx_id", String(payment.transaction_id));
     }

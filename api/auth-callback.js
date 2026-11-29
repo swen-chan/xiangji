@@ -1,4 +1,4 @@
-import { readCookie, sealOrderContext, unsealOrderContext } from "./_store.js";
+import { getOAuthConfig, readCookie, sealOrderContext, unsealOrderContext } from "./_store.js";
 
 function redirectWithClear(res, location, clearCookies) {
   res.setHeader("Set-Cookie", clearCookies);
@@ -26,17 +26,12 @@ export default async function handler(req, res) {
     return redirectWithClear(res, "/?auth_error=invalid_state", [clearTx]);
   }
 
-  const clientId = (process.env.XJDAO_CLIENT_ID || "").trim();
-  const clientSecret = (process.env.XJDAO_CLIENT_SECRET || "").trim();
-  if (!clientId || !clientSecret) {
+  const oauth = getOAuthConfig();
+  if (!oauth.configured) {
     return redirectWithClear(res, "/?auth_error=not_configured", [clearTx]);
   }
 
-  const apiOrigin = (
-    process.env.XJDAO_API_ORIGIN ||
-    process.env.RICE_API_BASE_URL ||
-    "https://xjdao.net"
-  ).replace(/\/$/, "");
+  const apiOrigin = oauth.apiOrigin;
 
   try {
     const tokenResp = await fetch(`${apiOrigin}/api/oauth/token`, {
@@ -44,8 +39,8 @@ export default async function handler(req, res) {
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         grant_type: "authorization_code",
-        client_id: clientId,
-        client_secret: clientSecret,
+        client_id: oauth.clientId,
+        client_secret: oauth.clientSecret,
         code,
         redirect_uri: tx.redirectUri,
         code_verifier: tx.codeVerifier,

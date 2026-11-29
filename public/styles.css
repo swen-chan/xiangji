@@ -49,12 +49,19 @@ html {
   outline: none;
 }
 
+html,
+body {
+  height: 100%;
+}
+
 body {
   margin: 0;
   font-family: var(--sans);
   background-color: var(--paper);
   color: var(--ink);
   min-height: 100vh;
+  min-height: 100dvh;
+  overflow: hidden;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }
@@ -86,8 +93,9 @@ body {
 }
 
 .tabular,
-.rice-bag-pill,
 .count-badge,
+.menu-item-meta,
+.goods-price-val,
 .heat-flame::after {
   font-variant-numeric: tabular-nums;
 }
@@ -96,37 +104,63 @@ body {
   display: none !important;
 }
 
-.app {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 18px 20px 72px;
+/* 全屏满幅苍洱活舆图舞台 */
+.map-viewport {
+  position: relative;
+  width: 100vw;
+  width: 100dvw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: #f5f2ea;
+  container-type: inline-size;
 }
 
-/* 顶部刊头与朱砂印章 */
-header.top-header {
+.map-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+#mapCanvasSurface {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#pinsLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* 左上角浮层：乡建 DAO 印章与宋体「乡集」 */
+.corner-brand {
+  position: absolute;
+  top: 18px;
+  left: 20px;
+  z-index: 25;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding: 4px 0 18px;
-  border-bottom: 1px solid var(--line);
+  gap: 10px;
+  padding: 6px 13px 6px 8px;
+  background: rgba(251, 249, 243, 0.9);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(38, 63, 48, 0.24);
+  border-radius: 2px;
+  box-shadow: 0 6px 18px rgba(24, 38, 29, 0.08);
 }
 
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-}
-
-/* 乡建 DAO 官方像素印章 Logo */
 .dao-logo-link {
   display: inline-flex;
   flex-shrink: 0;
-  border-radius: 8px;
-  padding: 4px;
+  border-radius: 2px;
+  padding: 2px;
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1px solid rgba(38, 63, 48, 0.16);
   transition: border-color 0.16s ease;
 }
 
@@ -135,10 +169,20 @@ header.top-header {
 }
 
 .dao-logo-img {
-  width: 38px;
-  height: 38px;
+  width: 32px;
+  height: 32px;
   display: block;
   image-rendering: pixelated;
+}
+
+.corner-brand h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: clamp(1.35rem, 1.1rem + 0.8vw, 1.7rem);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--moss-dark);
+  line-height: 1.1;
 }
 
 .sr-only {
@@ -199,68 +243,224 @@ header.top-header {
   border: 1px solid var(--line);
 }
 
-.brand-title-wrap h1 {
-  margin: 0;
-  font-family: var(--serif);
-  font-size: 30px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--moss-dark);
+/* 右上角浮层：克制方正书帖菜单栏与登录入口 */
+.corner-controls {
+  position: absolute;
+  top: 18px;
+  right: 20px;
+  z-index: 26;
   display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
 }
 
-.env-dot-tag {
-  font-family: var(--sans);
-  font-size: 11.5px;
-  font-weight: 500;
-  letter-spacing: 0;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--moss-soft);
+.square-auth-btn,
+.square-menu-btn,
+.square-session-box {
+  height: 40px;
+  border-radius: 2px;
+  border: 1px solid rgba(38, 63, 48, 0.28);
+  background: rgba(251, 249, 243, 0.93);
+  backdrop-filter: blur(8px);
   color: var(--moss-dark);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 0 13px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+  box-shadow: 0 6px 18px rgba(24, 38, 29, 0.08);
+  transition: background-color 0.16s ease, border-color 0.16s ease;
 }
 
-.status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--amber);
+.square-auth-btn:hover,
+.square-menu-btn:hover {
+  background: #fffdf8;
+  border-color: var(--moss);
+}
+
+.square-menu-btn {
+  font-family: var(--serif);
+  letter-spacing: 0.08em;
+  border-color: var(--moss-dark);
+  padding: 0 15px;
+  anchor-name: --market-menu-trigger;
+}
+
+.square-menu-mark {
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--moss-dark);
+  display: inline-block;
+  position: relative;
   flex-shrink: 0;
 }
 
-.env-dot-tag.live {
-  background: #dfefe4;
-  color: #1c5832;
+.square-menu-mark::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  background: var(--amber);
 }
 
-.env-dot-tag.live .status-dot {
-  background: #1f8a4c;
+.square-session-box {
+  padding: 0 8px 0 12px;
+  gap: 6px;
 }
 
-.brand-title-wrap p {
-  margin: 5px 0 0;
+.square-session-box .text-link-btn {
+  padding: 2px 5px;
+  font-size: 12px;
+}
+
+/* 原生 Popover 方框下拉菜单（悬浮 / 点击展开：摊主入驻、互助任务、收藏） */
+[popover].square-menu-panel {
+  width: 224px;
+  padding: 4px 0;
+  border-radius: 2px;
+  border: 1px solid var(--moss-dark);
+  background: rgba(251, 249, 243, 0.97);
+  color: var(--ink);
+  box-shadow: 0 14px 32px rgba(20, 32, 24, 0.18);
+  opacity: 0;
+  transform: translateY(-4px);
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.18s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+[popover].square-menu-panel:is(:popover-open, .\:popover-open, [data-popover-open]) {
+  display: block;
+  opacity: 1;
+  transform: translateY(0);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@supports not selector(:popover-open) {
+  [popover].square-menu-panel:not(.\:popover-open):not([data-popover-open]) {
+    display: none;
+  }
+}
+
+@supports (position-area: block-end) {
+  [popover].square-menu-panel {
+    position-anchor: --market-menu-trigger;
+    inset: auto;
+    margin: 0;
+    margin-block-start: 6px;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
+@supports not (position-area: block-end) {
+  [popover].square-menu-panel {
+    position: fixed;
+    top: 64px;
+    right: 20px;
+    left: auto;
+    bottom: auto;
+    margin: 0;
+  }
+}
+
+.square-menu-item {
+  width: 100%;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 11px 15px;
+  justify-content: flex-start;
+  gap: 9px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  text-align: left;
+  border-bottom: 1px solid rgba(203, 196, 178, 0.52);
+}
+
+.square-menu-item:last-of-type {
+  border-bottom: none;
+}
+
+.square-menu-item:hover {
+  background: var(--paper-deep);
+  border-color: rgba(203, 196, 178, 0.52);
+}
+
+.square-menu-item:active {
+  transform: none;
+  background: #e3decb;
+}
+
+.square-menu-item.subtle {
+  font-weight: 500;
   font-size: 13px;
+  color: var(--moss-dark);
+  padding: 9px 15px;
+}
+
+.menu-item-label {
+  flex: 1;
+}
+
+.menu-item-meta {
+  font-size: 11.5px;
+  font-weight: 600;
   color: var(--muted);
+  padding: 1px 6px;
+  background: var(--paper-deep);
+  border-radius: 2px;
 }
 
-.header-actions {
+.menu-divider {
+  height: 1px;
+  background: var(--line-strong);
+  margin: 2px 0;
+}
+
+.menu-footer {
   display: flex;
-  gap: 8px;
+  justify-content: space-between;
   align-items: center;
-  flex-wrap: wrap;
+  padding: 8px 15px;
+  font-size: 12px;
+  color: var(--amber-ink);
+  background: rgba(244, 232, 205, 0.58);
+  border-top: 1px solid var(--line);
 }
 
-/* 按钮与小型胶囊控件体系 */
+.menu-footer strong {
+  font-weight: 700;
+}
+
+/* 仅看收藏时的极简复位条 */
+.fav-filter-banner {
+  position: absolute;
+  top: 70px;
+  left: 20px;
+  z-index: 22;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: rgba(251, 249, 243, 0.94);
+  border: 1px solid var(--amber);
+  border-radius: 2px;
+  font-size: 12px;
+  color: var(--amber-ink);
+}
+
+/* 按钮与小型控件体系 */
 button {
   font: inherit;
   cursor: pointer;
-  border-radius: 10px;
+  border-radius: 8px;
   border: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--ink);
@@ -323,131 +523,10 @@ button.soft-gold:hover {
   border-color: #d2b37c;
 }
 
-.rice-bag-pill {
-  background: var(--amber-soft);
-  color: var(--amber-ink);
-  border: 1px solid #dfc596;
-  padding: 6px 11px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.25s ease;
-}
-
-.rice-bag-pill.bump {
-  transform: scale(1.16);
-  background: #f9dfa4;
-}
-
-.auth-btn {
-  border-radius: 999px;
-  padding: 6px 13px;
-  font-size: 13px;
-  color: var(--moss-dark);
-  border-color: var(--line-strong);
-}
-
-.user-session-pill {
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  padding: 4px 8px 4px 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--moss-dark);
-}
-
-.user-session-pill .text-link-btn {
-  padding: 2px 5px;
-  font-size: 12px;
-}
-
-.count-badge {
-  background: var(--seal);
-  color: #fffdf9;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 1px 6.5px;
-  border-radius: 999px;
-  line-height: 1.4;
-}
-
-/* 品类筛选栏 */
-.toolbar {
-  display: flex;
-  justify-content: flex-start;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin: 14px 0;
-}
-
-.filters {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.pill {
-  padding: 6px 12px;
-  border-radius: 999px;
-  font-size: 13px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  color: var(--muted);
-}
-
-.pill:hover {
-  color: var(--ink);
-}
-
-.pill.active {
-  background: var(--moss-dark);
-  color: #fffdf9;
-  border-color: var(--moss-dark);
-}
-
-/* 活舆图主舞台：单一层级（仅细线框定，圆角严格控制在 16px） */
-.map-card {
-  position: relative;
-  background: #f8f5ec;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  container-type: inline-size;
-}
-
-.map-stage {
-  position: relative;
-  width: 100%;
-  height: 540px;
-  overflow: hidden;
-}
-
-#mapCanvasSurface {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-#pinsLayer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-/* 3 秒自动淡出任务广播胶囊 */
+/* 3 秒自动淡出任务广播胶囊（置于洱海留白水域上方，避免遮挡顶栏按钮与摊位） */
 .task-broadcast-slot {
   position: absolute;
-  top: 14px;
+  bottom: 18px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 20;
@@ -778,56 +857,132 @@ button.soft-gold:hover {
   white-space: nowrap;
 }
 
-/* 地图底部硬件数字孪生 & 浮动操作 */
-.hw-twin-bar {
-  position: absolute;
-  left: 14px;
-  bottom: 14px;
-  z-index: 15;
-  background: rgba(251, 249, 243, 0.94);
-  border-radius: 999px;
-  padding: 5px 11px;
+/* 摊位详情直购商品与现场下单区 */
+.goods-section {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.goods-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 6px;
+}
+
+.goods-section-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--moss-dark);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.goods-row {
+  padding: 11px 2px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.goods-row:last-child {
+  border-bottom: none;
+}
+
+.goods-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.goods-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.goods-spec {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.goods-right {
   display: flex;
   align-items: center;
-  gap: 7px;
-  font-size: 12px;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.goods-price-val {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--amber-ink);
+  white-space: nowrap;
+}
+
+.qty-stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.qty-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
   color: var(--ink);
-  box-shadow: var(--shadow-float);
+  font-weight: 600;
 }
 
-.hw-bulb {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #8a998e;
-  transition: background-color 0.25s ease, box-shadow 0.25s ease;
+.qty-btn:hover {
+  background: var(--paper-deep);
 }
 
-.hw-bulb.on {
-  background: #eb9d1e;
-  box-shadow: 0 0 10px rgba(235, 157, 30, 0.85);
+.qty-val {
+  min-width: 24px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
-.hw-mini-btn {
-  padding: 3px 9px;
-  font-size: 11.5px;
-  border-radius: 999px;
-  background: var(--moss-soft);
-  border-color: #c2d4c6;
-  color: var(--moss-dark);
+.order-checkout-bar {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
 }
 
-.map-float {
-  position: absolute;
-  right: 14px;
-  bottom: 14px;
+.order-note-input {
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+.detail-sub-actions {
   display: flex;
   gap: 8px;
-  z-index: 15;
+  flex-wrap: wrap;
 }
 
-.map-float button {
-  box-shadow: var(--shadow-float);
+.detail-sub-actions button {
+  flex: 1;
+  min-width: 120px;
+}
+
+.like-btn.liked {
+  border-color: #c96446;
+  background: #faece8;
+  color: #8f321a;
 }
 
 .meta {
@@ -942,7 +1097,11 @@ dialog::backdrop {
 }
 
 /* 手机扫码直达 (?mode=onboard) 独立页面级体验 */
-body.scan-onboard-mode .app {
+body.scan-onboard-mode {
+  overflow: auto;
+}
+
+body.scan-onboard-mode .map-viewport {
   display: none;
 }
 
@@ -1147,29 +1306,27 @@ body.scan-onboard-mode #onboardDialog::backdrop {
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(251, 249, 243, 0.92);
-  color: var(--moss-dark);
+  border-radius: 4px;
+  background: var(--amber-soft);
+  color: var(--amber-ink);
   font-size: 12px;
   font-weight: 600;
-  transition: background-color 0.25s ease, color 0.25s ease;
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
 }
 
 .stall-plate-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #8a998e;
-  transition: background-color 0.25s ease;
+  background: #d98218;
 }
 
 .stall-plate.is-lit .stall-plate-caption {
-  background: var(--amber-soft);
-  color: var(--amber-ink);
-}
-
-.stall-plate.is-lit .stall-plate-dot {
-  background: #d98218;
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .guide-note {
@@ -1482,30 +1639,59 @@ code {
   border: 1px solid var(--line-strong);
 }
 
-/* 全局轻提示 Toast */
+/* 全局轻提示 Toast（使用 manual popover 置顶于模态框上方） */
 .toast {
   position: fixed;
-  bottom: 24px;
-  left: 50%;
+  inset: auto auto 24px 50%;
   transform: translateX(-50%);
+  margin: 0;
+  border: none;
   background: rgba(29, 45, 35, 0.96);
   color: #fffdf9;
   padding: 10px 20px;
-  border-radius: 999px;
+  border-radius: 6px;
   font-size: 13.5px;
   z-index: 120;
   display: none;
+  max-width: min(92vw, 520px);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.24);
 }
 
-.toast.show {
+.toast.show,
+.toast:popover-open {
   display: block;
 }
 
 @container (max-width: 680px) {
-  .lantern {
-    width: 36px;
+  .corner-brand {
+    top: 12px;
+    left: 12px;
+    padding: 4px 10px 4px 6px;
+    gap: 8px;
+  }
+  .dao-logo-img {
+    width: 26px;
+    height: 26px;
+  }
+  .corner-controls {
+    top: 12px;
+    right: 12px;
+    gap: 6px;
+  }
+  .square-auth-btn,
+  .square-menu-btn,
+  .square-session-box {
     height: 36px;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+  .fav-filter-banner {
+    top: 56px;
+    left: 12px;
+  }
+  .lantern {
+    width: 38px;
+    height: 38px;
     border-radius: 10px;
   }
   .lantern-icon .ico {
@@ -1521,41 +1707,5 @@ code {
   .stall-label {
     font-size: 10.5px;
     padding: 2px 6px;
-  }
-  .empty-booth-pin {
-    padding: 4px 4px;
-  }
-  .empty-booth-code {
-    font-size: 9.5px;
-    padding: 1px 4px;
-  }
-  .empty-booth-txt {
-    display: none;
-  }
-  .map-stage {
-    height: 490px;
-  }
-  .hw-twin-bar {
-    left: 10px;
-    right: 10px;
-    bottom: 54px;
-    justify-content: space-between;
-    box-shadow: 0 4px 12px rgba(24, 38, 29, 0.08);
-  }
-  .map-float {
-    left: 10px;
-    right: 10px;
-    bottom: 10px;
-  }
-  .map-float button {
-    flex: 1;
-    padding: 7px 10px;
-    font-size: 12.5px;
-  }
-}
-
-@media (max-width: 820px) {
-  .app {
-    padding: 14px 14px 64px;
   }
 }

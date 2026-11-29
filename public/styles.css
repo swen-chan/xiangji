@@ -495,11 +495,22 @@ button.soft-gold {
   100% { transform: scale(1.28); opacity: 0; }
 }
 
-/* 右上角纯图形小火苗热度标识（无数字，以火苗大小与色温直观区分热度） */
+/* 右上角纯图形小火苗热度标识（默认只看火苗大小，鼠标移到火苗上才浮现具体热度值如 7.5） */
 .heat-flame {
   position: absolute;
-  top: -11px;
-  right: -10px;
+  top: -12px;
+  right: -11px;
+  width: 24px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 4;
+}
+
+.heat-flame-scale {
   width: 22px;
   height: 24px;
   display: flex;
@@ -507,7 +518,32 @@ button.soft-gold {
   justify-content: center;
   transform-origin: 50% 85%;
   transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.3s ease, opacity 0.3s ease;
+}
+
+.heat-flame::after {
+  content: attr(data-heat);
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%) translateY(2px);
+  background: #1f3126;
+  color: #fffaf0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 4px 7px;
+  border-radius: 6px;
+  white-space: nowrap;
+  opacity: 0;
   pointer-events: none;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.22);
+  transition: opacity 0.08s ease, transform 0.08s ease;
+}
+
+.heat-flame:hover::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
 }
 
 .heat-flame svg {
@@ -816,6 +852,31 @@ body.scan-onboard-mode #onboardOverlay .sheet {
   gap: 12px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
+}
+
+.sheet-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.fav-star-btn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 19px;
+  line-height: 1;
+  color: #8b968d;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+
+.fav-star-btn.active {
+  color: #d4942a;
+  background: var(--gold-soft);
+  border-color: #e6c98f;
 }
 
 .sheet-head h2, .sheet-head h3 {

@@ -176,11 +176,13 @@ export class CangErMapRenderer {
         el.innerHTML = `
           <div class="lantern">
             <span class="lantern-icon"></span>
-            <span class="heat-flame" aria-hidden="true">
-              <svg viewBox="0 0 24 28">
-                <path class="flame-outer" d="M12.6 1.8C13.2 6.2 19.8 9.3 19.8 16.4C19.8 21.4 16.2 25.4 11.8 25.4C7.2 25.4 4.2 21.6 4.2 17.1C4.2 13.5 6.3 10.6 7.8 8.9C7.5 11.1 8.6 12.4 9.7 12.6C8.8 9.2 10.3 4.8 12.6 1.8Z"/>
-                <path class="flame-inner" d="M12.1 11.4C13.2 13.7 15.6 15.2 15.6 18.5C15.6 21.1 13.9 23.1 11.8 23.1C9.7 23.1 8.2 21.3 8.2 19.0C8.2 16.8 9.9 14.7 12.1 11.4Z"/>
-              </svg>
+            <span class="heat-flame" data-heat="">
+              <span class="heat-flame-scale">
+                <svg viewBox="0 0 24 28" aria-hidden="true">
+                  <path class="flame-outer" d="M12.6 1.8C13.2 6.2 19.8 9.3 19.8 16.4C19.8 21.4 16.2 25.4 11.8 25.4C7.2 25.4 4.2 21.6 4.2 17.1C4.2 13.5 6.3 10.6 7.8 8.9C7.5 11.1 8.6 12.4 9.7 12.6C8.8 9.2 10.3 4.8 12.6 1.8Z"/>
+                  <path class="flame-inner" d="M12.1 11.4C13.2 13.7 15.6 15.2 15.6 18.5C15.6 21.1 13.9 23.1 11.8 23.1C9.7 23.1 8.2 21.3 8.2 19.0C8.2 16.8 9.9 14.7 12.1 11.4Z"/>
+                </svg>
+              </span>
             </span>
             <span class="wallet-dot" title="已直连摊主个人 xjdao 钱包"></span>
           </div>
@@ -219,11 +221,15 @@ export class CangErMapRenderer {
         ? `0 0 ${glowRadius.toFixed(1)}px rgba(218, 158, 58, ${glowAlpha.toFixed(2)}), 0 4px 10px rgba(24,38,29,0.1)`
         : `0 3px 8px rgba(24,38,29,0.08)`;
 
-      // 根据当前热度平滑缩放右上角小火苗尺寸（最小余烬 0.56x，最旺火苗 1.36x，不展示数字）
+      // 默认只以火苗大小区分冷热；鼠标移到火苗上时悬浮显示具体热度值（如 7.5、3.6）
       const flameScale = clamp(0.54 + eff * 0.056, 0.54, 1.36);
       const flameEl = el.querySelector(".heat-flame");
+      const flameScaleEl = el.querySelector(".heat-flame-scale");
       if (flameEl) {
-        flameEl.style.transform = `scale(${flameScale.toFixed(2)})`;
+        flameEl.dataset.heat = eff.toFixed(1);
+      }
+      if (flameScaleEl) {
+        flameScaleEl.style.transform = `scale(${flameScale.toFixed(2)})`;
       }
 
       el.style.opacity = clamp(0.42 + eff / 10, 0.42, 1).toFixed(2);

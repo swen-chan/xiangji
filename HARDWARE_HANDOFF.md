@@ -20,11 +20,11 @@
 
 ## 二、 接口规范与摊位 ID 对照表
 
-假设线上部署域名为 `https://你的域名.vercel.app`（请以实际 Vercel 域名为准；若在本地电脑跑 `node dev.mjs`，则为 `http://局域网IP:3000`）。
+线上公网部署域名已就绪：**`https://xiangjizhi.vercel.app`**（本地跑 `node dev.mjs` 调试则为 `http://局域网IP:3000`）。
 
 ### 1. 硬件轮询接口（ESP32 调用此接口）
 ```http
-GET https://你的域名.vercel.app/api/hardware-pulse?stall_id=stall-puhan
+GET https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan
 ```
 - **注意**：硬件调用时 **不要** 带 `peek=1` 参数。
 - **平时空闲响应（HTTP 200）**：
@@ -49,7 +49,7 @@ GET https://你的域名.vercel.app/api/hardware-pulse?stall_id=stall-puhan
 
 ### 2. 手动触发测试接口（无需走支付流程，随时自测）
 ```http
-POST https://你的域名.vercel.app/api/hardware-pulse?stall_id=stall-puhan
+POST https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan
 ```
 返回：
 ```json
@@ -77,13 +77,13 @@ POST https://你的域名.vercel.app/api/hardware-pulse?stall_id=stall-puhan
 
 ```bash
 # 1. 模拟有人点亮 A01 摊位（触发脉冲）
-curl -X POST "https://你的域名.vercel.app/api/hardware-pulse?stall_id=stall-puhan"
+curl -X POST "https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan"
 
 # 2. 模拟 ESP32 第 1 次轮询读取（此时应看到 "trigger": true）
-curl "https://你的域名.vercel.app/api/hardware-pulse?stall_id=stall-puhan"
+curl "https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan"
 
 # 3. 模拟 ESP32 第 2 次轮询读取（此时应自动复位为 "trigger": false）
-curl "https://你的域名.vercel.app/api/hardware-pulse?stall_id=stall-puhan"
+curl "https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan"
 ```
 
 或者更简单：**直接打开线上网页 → 点击地图左下角的「⚡ 试亮灯」按钮**，你的开发板在 2 秒内就会收到 `"trigger": true`！
@@ -104,7 +104,7 @@ curl "https://你的域名.vercel.app/api/hardware-pulse?stall_id=stall-puhan"
 // ====== 修改以下 3 项配置 ======
 const char* WIFI_SSID     = "你的现场热点名称";
 const char* WIFI_PASS     = "你的现场热点密码";
-const char* PULSE_API_URL = "https://你的域名.vercel.app/api/hardware-pulse?stall_id=stall-puhan";
+const char* PULSE_API_URL = "https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan";
 
 // 灯笼引脚（ESP32 板载蓝灯通常为 GPIO 2，外接继电器/LED 灯带请按实际接线修改）
 const int LANTERN_PIN = 2;
@@ -179,7 +179,7 @@ from machine import Pin
 
 WIFI_SSID = "你的现场热点名称"
 WIFI_PASS = "你的现场热点密码"
-API_URL   = "https://你的域名.vercel.app/api/hardware-pulse?stall_id=stall-puhan"
+API_URL   = "https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan"
 
 led = Pin(2, Pin.OUT)
 

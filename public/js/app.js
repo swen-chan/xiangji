@@ -57,6 +57,22 @@ function showToast(msg) {
   showToast._timer = setTimeout(() => el.classList.remove("show"), 3300);
 }
 
+const PUBLIC_VERCEL_ORIGIN = "https://xiangjizhi.vercel.app";
+
+// 扫码链接统一使用公网 HTTPS 地址（避免本地 127.0.0.1 调试时手机扫码打不开）
+function getPublicOrigin() {
+  const { protocol, hostname, origin } = window.location;
+  if (
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname.startsWith("192.168.") ||
+    hostname.startsWith("10.")
+  ) {
+    return state.riceConfig?.publicOrigin || PUBLIC_VERCEL_ORIGIN;
+  }
+  return protocol === "https:" ? origin : state.riceConfig?.publicOrigin || PUBLIC_VERCEL_ORIGIN;
+}
+
 function saveUserLocal() {
   localStorage.setItem("xjz_favs", JSON.stringify([...state.favorites]));
   localStorage.setItem("xjz_user_name", state.userName);
@@ -186,26 +202,23 @@ function renderHardwareMonitor() {
   }
 }
 
-// 打开摊位详情抽屉
+// 打开摊位详情抽屉（纯粹的逛集游客视角：收藏置顶角星标，无生硬冗余状态与摊主后台项）
 function openStallDetail(stallId) {
   state.selectedStallId = stallId;
   const s = state.stalls.find((x) => x.id === stallId);
   if (!s) return;
-  const eff = calcEffectiveHeat(s);
   const isFav = state.favorites.has(s.id);
   const stallTasks = state.tasks.filter((t) => t.stallId === s.id);
 
   const walletBadge =
     s.walletMode === "vendor_direct"
-      ? `<span class="node-pill direct">🟢 已绑定摊主本人收款密钥 · 稻米 100% 直达摊主钱包</span>`
-      : s.walletMode === "env_fallback"
-      ? `<span class="node-pill">🟢 已连接 xjdao.net 测试站收银台（可绑定摊主专属密钥）</span>`
-      : `<span class="node-pill">🟡 演示点亮模式（绑定 xjdao.net 密钥后即可真扣稻米）</span>`;
+      ? `<span class="node-pill direct">🟢 稻米直连摊主钱包</span>`
+      : "";
 
   const tasksHtml = stallTasks.length
     ? `
       <div style="margin:12px 0;">
-        <div style="font-size:13px;font-weight:600;color:var(--moss-dark);margin-bottom:6px;">🤝 本摊互助小黑板</div>
+        <div style="font-size:13px;font-weight:600;color:var(--moss-dark);margin-bottom:6px;">🤝 摊主互助需求</div>
         ${stallTasks
           .map(
             (t) => `
@@ -227,15 +240,6 @@ function openStallDetail(stallId) {
     `
     : "";
 
-  const heatStateLabel =
-    eff >= 10
-      ? "🔥 炉火正旺"
-      : eff >= 6.5
-      ? "🔥 余温融融"
-      : eff >= 3.2
-      ? "🕯 微火守望"
-      : "🕯 余温渐淡（待点亮）";
-
   const sheet = document.getElementById("detailSheet");
   sheet.innerHTML = `
     <div class="sheet-head">
@@ -244,38 +248,25 @@ function openStallDetail(stallId) {
         ${walletBadge}
         <h2>${escapeHtml(s.icon || "🏮")} ${escapeHtml(s.name)}</h2>
         <div class="meta">
-          主理人：${escapeHtml(s.ownerName || "乡建伙伴")}（${escapeHtml(s.did || "@node.xjdao.net")}） ·
-          热度状态：<strong>${heatStateLabel}</strong>（${s.daysAgo + state.simDays === 0 ? "今日刚有互动" : `距上次互动 ${s.daysAgo + state.simDays} 天`}）
+          主理人：${escapeHtml(s.ownerName || "乡建伙伴")} · ${escapeHtml(s.did || "@node.xjdao.net")}
         </div>
       </div>
-      <button type="button" id="closeDetailBtn">关闭</button>
+      <div class="sheet-head-actions">
+        <button type="button" class="fav-star-btn ${isFav ? "active" : ""}" id="favStallBtn" title="${isFav ? "已收藏，点击取消" : "收藏摊位"}">${isFav ? "★" : "☆"}</button>
+        <button type="button" id="closeDetailBtn">关闭</button>
+      </div>
     </div>
 
     <div class="story-box">${escapeHtml(s.story)}</div>
-    <div class="ai-box"><strong>🧭 田野逛集向导：</strong>${escapeHtml(s.aiPitch)}</div>
+    <div class="ai-box"><strong>🧭 逛集向导：</strong>${escapeHtml(s.aiPitch)}</div>
 
     ${tasksHtml}
 
     <div class="actions-row">
       <button type="button" class="gold" id="payRiceBtn">
-        🌾 送 1 粒稻米点亮摊位${s.walletMode === "vendor_direct" ? "（直达摊主）" : ""}
+        🌾 送 1 粒稻米点亮摊位
       </button>
       <button type="button" id="shareStallBtn">📢 分享到社区动态</button>
-    </div>
-    <div class="actions-row" style="margin-top:8px;">
-      <button type="button" id="favStallBtn">${isFav ? "★ 已收藏（散集后可找回）" : "☆ 收藏摊位"}</button>
-      <button type="button" id="posterFromDetailBtn">🖼 生成本摊风物海报</button>
-      <button type="button" id="toggleBindKeyBtn">🔑 绑定摊主收款密钥</button>
-    </div>
-
-    <div id="inlineWalletBindBox" class="wallet-config-box" style="display:none;margin-top:12px;">
-      <label style="font-size:13px;font-weight:600;display:block;margin-bottom:6px;">
-        为「${escapeHtml(s.name)}」绑定摊主本人的 xjdao.net 收款密钥
-      </label>
-      <input type="password" id="inlinePaymentKeyInput" placeholder="粘贴 xjdao.net 积分支付密钥（返回地址填 ${escapeHtml(window.location.origin)}/rice/return）" />
-      <div class="actions-row" style="margin-top:8px;">
-        <button type="button" class="primary" id="saveInlineKeyBtn">保存密钥（稻米将直入该摊主钱包）</button>
-      </div>
     </div>
   `;
 
@@ -288,37 +279,11 @@ function openStallDetail(stallId) {
       showToast("已取消收藏");
     } else {
       state.favorites.add(s.id);
-      showToast("★ 已收藏，散集后随时回访连接摊主");
+      showToast("★ 已收藏该摊位");
     }
     saveUserLocal();
     openStallDetail(s.id);
     renderAll();
-  };
-  document.getElementById("posterFromDetailBtn").onclick = () => {
-    closeOverlay("detailOverlay");
-    openOnboardModal();
-    drawStallPoster(s);
-    document.getElementById("posterBox").scrollIntoView({ behavior: "smooth" });
-  };
-  document.getElementById("toggleBindKeyBtn").onclick = () => {
-    const box = document.getElementById("inlineWalletBindBox");
-    box.style.display = box.style.display === "none" ? "block" : "none";
-  };
-  document.getElementById("saveInlineKeyBtn").onclick = async () => {
-    const key = document.getElementById("inlinePaymentKeyInput").value.trim();
-    if (!key) {
-      showToast("请先粘贴从 xjdao.net 复制的收款密钥");
-      return;
-    }
-    const resp = await postStateAction({
-      action: "bind_stall_wallet",
-      stallId: s.id,
-      paymentKey: key,
-    });
-    if (resp?.ok) {
-      showToast("🟢 已成功绑定摊主个人收款密钥！后续稻米将直达摊主钱包");
-      openStallDetail(s.id);
-    }
   };
 
   sheet.querySelectorAll(".detail-accept-task").forEach((btn) => {
@@ -502,13 +467,14 @@ async function handleCreateTask() {
   }
 }
 
-// 独立扫码入驻立牌（支持携带指定空展位号，如 ?mode=onboard&booth=A02）
+// 独立扫码入驻立牌（始终使用公网 Vercel 地址，确保手机扫码可直接打开）
 function openQrStandeeModal(boothId = "") {
   const cleanBooth = typeof boothId === "string" ? boothId : "";
   state.preferredBoothId = cleanBooth;
+  const pubOrigin = getPublicOrigin();
   const onboardUrl = cleanBooth
-    ? `${window.location.origin}/?mode=onboard&booth=${encodeURIComponent(cleanBooth)}`
-    : `${window.location.origin}/?mode=onboard`;
+    ? `${pubOrigin}/?mode=onboard&booth=${encodeURIComponent(cleanBooth)}`
+    : `${pubOrigin}/?mode=onboard`;
   document.getElementById("onboardDirectUrl").textContent = onboardUrl;
   const canvas = document.getElementById("onboardQrCanvas");
   drawQRToCanvas(canvas, onboardUrl, {
@@ -521,7 +487,10 @@ function openQrStandeeModal(boothId = "") {
 }
 
 function downloadStandeeImage() {
-  const onboardUrl = `${window.location.origin}/?mode=onboard`;
+  const pubOrigin = getPublicOrigin();
+  const onboardUrl = state.preferredBoothId
+    ? `${pubOrigin}/?mode=onboard&booth=${encodeURIComponent(state.preferredBoothId)}`
+    : `${pubOrigin}/?mode=onboard`;
   const out = document.createElement("canvas");
   out.width = 720;
   out.height = 960;
@@ -575,7 +544,7 @@ function downloadStandeeImage() {
 // 摊主扫码直达入驻表单 + 确定性宣纸风物海报
 function openOnboardModal(standaloneScanMode = false, presetBooth = "") {
   const targetBooth = presetBooth || state.preferredBoothId || "";
-  document.getElementById("returnUrlHint").textContent = `${window.location.origin}/rice/return`;
+  document.getElementById("returnUrlHint").textContent = `${getPublicOrigin()}/rice/return`;
   document.getElementById("onboardModePill").textContent = standaloneScanMode
     ? `📱 扫码极速入驻表单${targetBooth ? `（已锁定展位 ${targetBooth}）` : ""} · 填完即刻同步大屏`
     : "供给端 · 10秒极速出摊";
@@ -757,7 +726,7 @@ function drawStallPoster(stall) {
   ctx.fillStyle = "#2f4b3a";
   ctx.fillRect(68, 720, W - 136, 206);
 
-  const stallUrl = `${window.location.origin}/?stall=${encodeURIComponent(stall.id)}`;
+  const stallUrl = `${getPublicOrigin()}/?stall=${encodeURIComponent(stall.id)}`;
   const qrCanvas = document.createElement("canvas");
   drawQRToCanvas(qrCanvas, stallUrl, {
     pixelSize: 152,
@@ -796,7 +765,7 @@ function openShareModal(stallId = null) {
     linkedBox.style.display = "block";
     linkedBox.innerHTML = `
       <div class="ledger-item-top"><span>关联摊位卡片：${escapeHtml(stall.icon)} ${escapeHtml(stall.name)}</span><span>${escapeHtml(stall.node)}</span></div>
-      <div class="ledger-item-sub">${escapeHtml(window.location.origin)}/?stall=${escapeHtml(stall.id)}</div>
+      <div class="ledger-item-sub">${escapeHtml(getPublicOrigin())}/?stall=${escapeHtml(stall.id)}</div>
     `;
   } else {
     input.value = `正在大理逛《乡集志》乡建市集！五湖四海的合作社与新农人聚在苍山洱海间，做互助任务还能领稻米点亮摊头风灯 🌾 #乡建DAO`;

@@ -47,10 +47,12 @@ const state = {
 };
 
 let mapRenderer = null;
-const MUSHROOM_STALL_ID = "stall-mushroom";
 const LAMP_DURATION_MS = 8000;
 const pendingRice = new Set();
 let lampTimer = null;
+let pendingPhotoDataUrl = "";
+const daoLogoImg = new Image();
+daoLogoImg.src = "/art/xjdao-logo.png";
 
 // 按服务端同步时间计算摊位最新一次赠米的 8 秒亮灯剩余时长（避免端云时钟偏差）
 function getStallLampRemainingMs(stallId) {
@@ -62,25 +64,62 @@ function getStallLampRemainingMs(stallId) {
   return Math.max(0, gift.createdAt + LAMP_DURATION_MS - syncedNow);
 }
 
+function getLitStallIds() {
+  return state.stalls.filter((s) => getStallLampRemainingMs(s.id) > 0).map((s) => s.id);
+}
+
 function renderFieldLamps() {
-  const remaining = getStallLampRemainingMs(MUSHROOM_STALL_ID);
-  const lit = remaining > 0;
-  const plate = document.getElementById("mushroomPlate");
+  const plate = document.getElementById("stallPlate");
   if (plate) {
+    const lit = getStallLampRemainingMs(plate.dataset.stall) > 0;
     plate.classList.toggle("is-lit", lit);
     const caption = plate.querySelector(".stall-plate-text");
     if (caption) {
-      caption.textContent = lit ? "收到稻米 · 菌菇灯亮起" : "菌菇灯待机";
+      caption.textContent = lit ? "收到稻米 · 摊头风灯亮起" : "摊头风灯待机";
     }
   }
 
   clearTimeout(lampTimer);
-  if (lit) {
+  const remainings = state.stalls
+    .map((s) => getStallLampRemainingMs(s.id))
+    .filter((ms) => ms > 0);
+  if (remainings.length) {
     lampTimer = setTimeout(() => {
-      renderFieldLamps();
       renderAll();
-    }, remaining + 40);
+    }, Math.min(...remainings) + 40);
   }
+}
+
+// 摊主上传照片：在浏览器本地用 createImageBitmap + canvas 压缩为 ≤640px 的 WebP/JPEG（不上传原图）
+async function compressStallPhoto(file) {
+  const bitmap = await createImageBitmap(file);
+  const maxSide = 640;
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const w = Math.round(bitmap.width * scale);
+  const h = Math.round(bitmap.height * scale);
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, w, h);
+  bitmap.close?.();
+  for (const quality of [0.8, 0.68, 0.55, 0.42]) {
+    let url = canvas.toDataURL("image/webp", quality);
+    if (!url.startsWith("data:image/webp")) url = canvas.toDataURL("image/jpeg", quality);
+    if (url.length <= 290000) return url;
+  }
+  return "";
+}
+
+function resetPhotoUpload() {
+  pendingPhotoDataUrl = "";
+  const input = document.getElementById("fPhoto");
+  const previewWrap = document.getElementById("fPhotoPreviewWrap");
+  const previewImg = document.getElementById("fPhotoPreviewImg");
+  const btnText = document.getElementById("fPhotoBtnText");
+  if (input) input.value = "";
+  if (previewWrap) previewWrap.hidden = true;
+  if (previewImg) previewImg.removeAttribute("src");
+  if (btnText) btnText.textContent = "上传摊位风物照片";
 }
 
 function escapeHtml(str) {
@@ -248,9 +287,9 @@ function renderAll() {
 
   const filtered = getFilteredStalls();
   const syncedPulses = { ...(state.pulses || {}) };
-  if (getStallLampRemainingMs(MUSHROOM_STALL_ID) > 0) {
-    syncedPulses[MUSHROOM_STALL_ID] = {
-      ...(syncedPulses[MUSHROOM_STALL_ID] || { count: 1 }),
+  for (const litId of getLitStallIds()) {
+    syncedPulses[litId] = {
+      ...(syncedPulses[litId] || { count: 1 }),
       active: true,
     };
   }
@@ -350,11 +389,10 @@ function openStallDetail(stallId) {
     `
     : "";
 
-  const mushroomPlateHtml =
-    s.id === MUSHROOM_STALL_ID
-      ? `
-      <figure class="stall-plate" id="mushroomPlate">
-        <img class="stall-plate-img" src="/art/mushroom.webp" alt="苍山菌菇实验室生态平菇风物插画" />
+  const mushroomPlateHtml = s.photo
+    ? `
+      <figure class="stall-plate" id="stallPlate" data-stall="${escapeHtml(s.id)}">
+        <img class="stall-plate-img" src="${escapeHtml(s.photo)}" alt="${escapeHtml(s.name)} 风物照片" fetchpriority="low" />
         <svg class="stall-plate-lamp" viewBox="0 0 44 102" aria-hidden="true">
           <line x1="22" y1="0" x2="22" y2="34" stroke="currentColor" stroke-width="1.5" />
           <line x1="15" y1="35" x2="29" y2="35" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
@@ -367,7 +405,7 @@ function openStallDetail(stallId) {
         </svg>
         <figcaption class="stall-plate-caption" role="status">
           <span class="stall-plate-dot" aria-hidden="true"></span>
-          <span class="stall-plate-text">菌菇灯待机</span>
+          <span class="stall-plate-text">摊头风灯待机</span>
         </figcaption>
       </figure>
     `
@@ -481,7 +519,7 @@ async function lightStallWithRice(stallId) {
         saveUserLocal();
         updateHeaderWallet(false);
       }
-      if (stallId !== MUSHROOM_STALL_ID && state.selectedStallId === stallId) {
+      if (!stall.photo && state.selectedStallId === stallId) {
         await closeDialog("detailDialog");
       }
       mapRenderer?.triggerRiceFlight(stallId, {
@@ -713,6 +751,13 @@ function downloadStandeeImage() {
   ctx.font = "15px monospace";
   ctx.fillText(onboardUrl, 360, 845);
 
+  if (daoLogoImg.complete && daoLogoImg.naturalWidth > 0) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(daoLogoImg, 64, 66, 54, 54);
+    ctx.restore();
+  }
+
   const a = document.createElement("a");
   a.download = "乡集-摊主扫码入驻立牌.png";
   a.href = out.toDataURL("image/png");
@@ -802,12 +847,14 @@ async function handleSubmitStall() {
     distanceKm,
     category,
     story,
+    photoDataUrl: pendingPhotoDataUrl,
     paymentKey,
     firstTaskTitle,
   });
 
   if (!res?.ok || !res.stall) return;
 
+  resetPhotoUpload();
   drawStallPoster(res.stall);
   showToast(`「${res.stall.name}」已上架《乡集》活地图并生成专属风物海报`);
   document.getElementById("posterBox").scrollIntoView({ behavior: "smooth" });
@@ -861,10 +908,16 @@ function drawStallPoster(stall) {
   ctx.lineWidth = 1.8;
   ctx.strokeRect(40, 40, W - 80, H - 80);
 
-  // 顶部刊头与篆刻红章
+  // 顶部刊头、乡建 DAO 官方像素印章与篆刻红章
+  if (daoLogoImg.complete && daoLogoImg.naturalWidth > 0) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(daoLogoImg, 68, 66, 42, 42);
+    ctx.restore();
+  }
   ctx.fillStyle = "#263f30";
   ctx.font = 'bold 22px "Noto Serif SC", "Songti SC", serif';
-  ctx.fillText("乡集 · 大理苍洱乡建市集风物档案", 68, 96);
+  ctx.fillText("乡集 · 大理苍洱乡建市集风物档案", daoLogoImg.complete && daoLogoImg.naturalWidth > 0 ? 122 : 68, 96);
 
   // 右上角红泥篆刻章
   ctx.fillStyle = "#ab3f30";
@@ -1221,6 +1274,38 @@ function bindGlobalUI() {
   };
 
   document.getElementById("submitStallBtn").onclick = handleSubmitStall;
+
+  // 摊主上传风物照片预览与本地压缩
+  const photoInput = document.getElementById("fPhoto");
+  const clearPhotoBtn = document.getElementById("clearPhotoBtn");
+  photoInput?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      showToast("请选择常见图片格式（JPG / PNG / WebP）");
+      photoInput.value = "";
+      return;
+    }
+    try {
+      const compressed = await compressStallPhoto(file);
+      if (!compressed) {
+        showToast("图片体积过大，请换一张或裁剪后重试");
+        photoInput.value = "";
+        return;
+      }
+      pendingPhotoDataUrl = compressed;
+      const previewImg = document.getElementById("fPhotoPreviewImg");
+      const previewWrap = document.getElementById("fPhotoPreviewWrap");
+      const btnText = document.getElementById("fPhotoBtnText");
+      if (previewImg) previewImg.src = compressed;
+      if (previewWrap) previewWrap.hidden = false;
+      if (btnText) btnText.textContent = "更换摊位风物照片";
+    } catch {
+      showToast("图片读取失败，请换一张图片试试");
+      photoInput.value = "";
+    }
+  });
+  clearPhotoBtn?.addEventListener("click", resetPhotoUpload);
   document.getElementById("downloadPosterBtn").onclick = () => {
     const canvas = document.getElementById("posterCanvas");
     const a = document.createElement("a");

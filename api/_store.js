@@ -151,6 +151,29 @@ const DEFAULT_STALLS = [
   },
 ];
 
+// 默认摊位风物插画（摊主入驻时可上传实拍照片替换）
+const DEFAULT_PHOTOS = {
+  "stall-puhan": "/art/puhan-wheat.jpg",
+  "stall-seed": "/art/heirloom-seed.jpg",
+  "stall-tea": "/art/ancient-tea.jpg",
+  "stall-mushroom": "/art/mushroom.webp",
+  "stall-dye": "/art/indigo-dye.jpg",
+  "stall-coffee": "/art/highland-coffee.jpg",
+};
+DEFAULT_STALLS.forEach((s) => {
+  s.photo = DEFAULT_PHOTOS[s.id] || "";
+});
+
+// 摊主上传照片：仅接受前端压缩后的 data:image/(jpeg|webp|png) Base64，上限约 220KB
+const MAX_PHOTO_CHARS = 300000;
+export function sanitizePhoto(input) {
+  const v = String(input || "").trim();
+  if (!v) return "";
+  if (v.length > MAX_PHOTO_CHARS) return "";
+  if (!/^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(v)) return "";
+  return v;
+}
+
 const now = Date.now();
 
 const DEFAULT_TASKS = [
@@ -326,7 +349,12 @@ export async function ensureHydrated() {
   if (typeof raw === "string" && raw) {
     try {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed.stalls) && parsed.stalls.length) globalStore.stalls = parsed.stalls;
+      if (Array.isArray(parsed.stalls) && parsed.stalls.length) {
+        globalStore.stalls = parsed.stalls.map((s) => ({
+          ...s,
+          photo: s.photo || DEFAULT_PHOTOS[s.id] || "",
+        }));
+      }
       if (Array.isArray(parsed.tasks)) globalStore.tasks = parsed.tasks;
       if (Array.isArray(parsed.flows)) globalStore.flows = parsed.flows;
       if (Array.isArray(parsed.broadcasts)) globalStore.broadcasts = parsed.broadcasts;
@@ -445,6 +473,7 @@ export function addStall(input) {
     ownerName,
     did: input.did?.trim() || `@${slug}.xjdao.net`,
     story: String(input.story).trim().slice(0, 220),
+    photo: sanitizePhoto(input.photoDataUrl),
     aiPitch: `新入驻 ${boothId} 展位！来自「${String(input.node || "大理乡建节点").trim()}」，主打${category}，欢迎用稻米点亮支持。`,
     _paymentKey: String(input.paymentKey || "").trim(),
     _pointId: String(input.pointId || "").trim(),

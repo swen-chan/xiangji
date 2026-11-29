@@ -121,6 +121,86 @@ header.top-header {
   gap: 13px;
 }
 
+/* 乡建 DAO 官方像素印章 Logo */
+.dao-logo-link {
+  display: inline-flex;
+  flex-shrink: 0;
+  border-radius: 8px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  transition: border-color 0.16s ease;
+}
+
+.dao-logo-link:hover {
+  border-color: #1fb866;
+}
+
+.dao-logo-img {
+  width: 38px;
+  height: 38px;
+  display: block;
+  image-rendering: pixelated;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 摊主照片上传控件 */
+.photo-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.photo-upload-btn {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  margin: 0 !important;
+  padding: 8px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--moss-dark);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.photo-upload-btn:hover {
+  border-color: var(--moss);
+}
+
+.photo-upload-row:has(#fPhoto:focus-visible) .photo-upload-btn {
+  outline: 2px solid var(--moss);
+  outline-offset: 2px;
+}
+
+.photo-preview-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.photo-preview-wrap img {
+  width: 76px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+}
+
 .brand-seal {
   writing-mode: vertical-rl;
   background: var(--seal);
@@ -536,17 +616,18 @@ button.soft-gold:hover {
 }
 
 .lantern {
-  width: 46px;
-  height: 46px;
+  width: 52px;
+  height: 52px;
   border-radius: 13px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--moss-dark);
   background: rgba(255, 253, 248, 0.96);
-  border: 2px solid var(--moss);
+  border: 2px solid rgba(53, 84, 65, 0.78);
+  box-shadow: 0 3px 10px rgba(24, 38, 29, 0.12);
   position: relative;
-  transition: border-color 0.3s ease, background-color 0.3s ease, color 0.3s ease;
+  transition: border-color 0.25s ease, background-color 0.25s ease;
 }
 
 .lantern-icon .ico {
@@ -555,23 +636,26 @@ button.soft-gold:hover {
   vertical-align: middle;
 }
 
-.stall-pin.hot .lantern {
-  border-color: #c28324;
-  color: #6b430b;
-  background: #fbf2dd;
-  animation: lanternBreathe 2.8s ease-in-out infinite;
+/* 摊主风物照片缩略图（覆盖整个风灯框） */
+.lantern-icon {
+  display: contents;
 }
 
-.stall-pin.fading .lantern {
-  border-color: #b2bab3;
-  color: #6c776f;
-  background: rgba(246, 245, 240, 0.86);
-  transform: scale(0.92);
+.lantern.has-photo {
+  padding: 0;
+  overflow: visible;
+  background: #e8e3ca;
 }
 
-.stall-pin.fading .stall-label {
-  color: #6c776f;
+.lantern-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 11px;
+  display: block;
 }
+
+/* 余温只体现在火苗上：摊位本体不随热度虚化、变灰或缩放 */
 
 .stall-pin.hw-lit .lantern::after {
   content: "";
@@ -580,16 +664,6 @@ button.soft-gold:hover {
   border-radius: 17px;
   border: 2px solid #e5a336;
   animation: hwPulseRing 1.4s ease-out infinite;
-}
-
-@keyframes lanternBreathe {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.04);
-  }
 }
 
 @keyframes hwPulseRing {
@@ -682,7 +756,7 @@ button.soft-gold:hover {
 }
 
 .stall-pin.fading .heat-flame .flame-outer {
-  fill: #959f97;
+  fill: #c98c54;
 }
 
 .stall-pin.fading .heat-flame .flame-inner {

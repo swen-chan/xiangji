@@ -219,12 +219,11 @@ export class CangErMapRenderer {
       el.setAttribute("aria-label", `${s.boothId ? `${s.boothId} 展位 · ` : ""}${s.name}`);
 
       const lantern = el.querySelector(".lantern");
-      lantern.style.boxShadow = isHot
-        ? `0 6px 18px rgba(180, 120, 32, 0.24)`
-        : `0 4px 10px rgba(24, 38, 29, 0.1)`;
+      lantern.style.boxShadow = "";
+      el.style.opacity = "1";
 
-      // 默认只以火苗大小区分冷热；鼠标移到火苗上时悬浮显示具体热度值（如 7.5、3.6）
-      const flameScale = clamp(0.54 + eff * 0.056, 0.54, 1.36);
+      // 余温模拟只作用于右上角火苗：大小随热度缩放，悬停显示具体热度值（如 7.5、3.6）；摊位本体保持清晰不虚化
+      const flameScale = clamp(0.42 + eff * 0.068, 0.42, 1.42);
       const flameEl = el.querySelector(".heat-flame");
       const flameScaleEl = el.querySelector(".heat-flame-scale");
       if (flameEl) {
@@ -234,13 +233,25 @@ export class CangErMapRenderer {
         flameScaleEl.style.transform = `scale(${flameScale.toFixed(2)})`;
       }
 
-      el.style.opacity = clamp(0.45 + eff / 10, 0.45, 1).toFixed(2);
-
+      // 摊位图标：优先显示摊主上传的风物照片，缺省回退到统一线宽矢量纹章
       const iconWrap = el.querySelector(".lantern-icon");
-      const iconName = resolveStallIconName(s);
-      if (iconWrap && iconWrap.dataset.ico !== iconName) {
-        iconWrap.dataset.ico = iconName;
-        iconWrap.innerHTML = ico(iconName);
+      const photoKey = s.photo ? `photo:${s.photo.length}:${s.photo.slice(-24)}` : `ico:${resolveStallIconName(s)}`;
+      if (iconWrap && iconWrap.dataset.key !== photoKey) {
+        iconWrap.dataset.key = photoKey;
+        lantern.classList.toggle("has-photo", Boolean(s.photo));
+        if (s.photo) {
+          iconWrap.innerHTML = "";
+          const img = document.createElement("img");
+          img.className = "lantern-photo";
+          img.src = s.photo;
+          img.alt = "";
+          img.width = 50;
+          img.height = 50;
+          img.decoding = "async";
+          iconWrap.appendChild(img);
+        } else {
+          iconWrap.innerHTML = ico(resolveStallIconName(s));
+        }
       }
 
       el.querySelector(".wallet-dot").style.display =
@@ -698,29 +709,25 @@ export class CangErMapRenderer {
       const occupant = stallByBooth.get(slot.boothId);
 
       if (occupant) {
-        const eff = this.calcHeat(occupant);
-        const isHot = eff >= 6.5;
-        const isFading = eff < 3.2;
-
+        // 展位底座不随余温变化（热度只体现在火苗大小上）
         ctx.fillStyle = "rgba(34, 51, 41, 0.06)";
         roundRectPath(ctx, bx + 2, by + 4, bw, bh, 11);
         ctx.fill();
 
-        ctx.fillStyle = isFading ? "#f1efe8" : "#fffdf7";
+        ctx.fillStyle = "#fffdf7";
         roundRectPath(ctx, bx, by, bw, bh, 11);
         ctx.fill();
-        ctx.strokeStyle = isHot ? "#d8a448" : isFading ? "#cccac0" : "#b9c7bc";
-        ctx.lineWidth = isHot ? 1.8 : 1.3;
+        ctx.strokeStyle = "#b9c7bc";
+        ctx.lineWidth = 1.3;
         ctx.stroke();
 
         const awningH = 14;
-        const catColor = isFading
-          ? "#a9b1aa"
-          : occupant.category === "美食饮品"
-          ? "#c48432"
-          : occupant.category === "手作器物"
-          ? "#537483"
-          : "#4d725b";
+        const catColor =
+          occupant.category === "美食饮品"
+            ? "#c48432"
+            : occupant.category === "手作器物"
+            ? "#537483"
+            : "#4d725b";
 
         ctx.save();
         roundRectPath(ctx, bx, by, bw, awningH + 6, 10);
@@ -834,7 +841,7 @@ export class CangErMapRenderer {
       if (!a || !b || flow.fromStallId === flow.toStallId) return;
 
       const avgHeat = ((heatMap.get(flow.fromStallId) || 5) + (heatMap.get(flow.toStallId) || 5)) / 2;
-      const lineAlpha = clamp(0.18 + avgHeat * 0.04, 0.18, 0.58);
+      const lineAlpha = 0.42;
 
       const mx = (a.x + b.x) / 2;
       const my = (a.y + b.y) / 2 - 28;
@@ -863,35 +870,7 @@ export class CangErMapRenderer {
   }
 
   _drawLanternHalosAndParticles(ctx, w, h, time) {
-    this.stalls.forEach((s, idx) => {
-      const eff = this.calcHeat(s);
-      if (eff < 4.2) return;
-      const pos = this.getStallScreenPos(s, idx);
-      const breathe = 0.88 + 0.12 * Math.sin(time * 2.2 + idx * 1.3);
-      const r = clamp(eff * 4.2, 24, 68) * breathe;
-      const alpha = clamp((eff - 3.5) * 0.04, 0.06, 0.34);
-      const grad = ctx.createRadialGradient(pos.x, pos.y, 4, pos.x, pos.y, r);
-      grad.addColorStop(0, `rgba(224, 162, 56, ${alpha.toFixed(2)})`);
-      grad.addColorStop(1, "rgba(224, 162, 56, 0)");
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (eff >= 6.5) {
-        for (let k = 0; k < 3; k++) {
-          const p = (time * 0.45 + k * 0.33 + idx * 0.21) % 1;
-          const sx = pos.x + Math.sin(time * 2 + k * 2.1 + idx) * (16 + k * 5);
-          const sy = pos.y + 10 - p * 42;
-          const sAlpha = (1 - p) * 0.52;
-          ctx.fillStyle = `rgba(208, 144, 38, ${sAlpha.toFixed(2)})`;
-          ctx.beginPath();
-          ctx.arc(sx, sy, 2.0 - p * 0.7, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-    });
-
+    // 余温不再以摊位光晕表现（只由火苗大小呈现），这里仅保留纸面漂浮麦芒微粒
     this.ambientParticles.forEach((p) => {
       p.x += p.vx;
       p.y += p.vy;

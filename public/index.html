@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>乡集 · 大理乡建市集活地图</title>
+  <link rel="icon" type="image/png" href="/art/xjdao-logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -140,6 +141,11 @@
       <symbol id="ico-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
         <path d="m5 12.5 4.5 4.5L19 7.5" />
       </symbol>
+      <symbol id="ico-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 16V5" />
+        <path d="m8 9 4-4 4 4" />
+        <path d="M5 19h14" />
+      </symbol>
     </defs>
   </svg>
 
@@ -148,6 +154,9 @@
   <div class="app" id="appRoot">
     <header class="top-header">
       <div class="brand">
+        <a class="dao-logo-link" href="https://xjdao.net" target="_blank" rel="noopener noreferrer" title="乡建 DAO 社区">
+          <img class="dao-logo-img" src="/art/xjdao-logo.png" alt="乡建 DAO" width="38" height="38" fetchpriority="high" />
+        </a>
         <div class="brand-seal" aria-hidden="true">乡建共创</div>
         <div class="brand-title-wrap">
           <h1 id="appTitle" tabindex="-1">
@@ -218,7 +227,7 @@
           <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-flow"></use></svg>
           <span>互助脉络</span>
         </button>
-        <label class="decay-box" for="decaySlider" title="拖动模拟散集后时间流逝：无人互动的摊位渐暗，持续互助点亮的摊位如田野风灯常明">
+        <label class="decay-box" for="decaySlider" title="拖动模拟散集后时间流逝：火苗大小直观呈现摊位热度衰减与余温变化">
           <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-clock"></use></svg>
           <span>余温模拟</span>
           <input type="range" id="decaySlider" min="0" max="15" value="0" />
@@ -399,6 +408,22 @@
           <option value="美食饮品">美食饮品</option>
           <option value="手作器物">手作器物</option>
         </select>
+      </div>
+
+      <div class="form-group">
+        <label for="fPhoto">摊位风物照片（选填，将显示为地图摊位图标与详情头图）</label>
+        <div class="photo-upload-row">
+          <label class="photo-upload-btn" for="fPhoto">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-upload"></use></svg>
+            <span id="fPhotoBtnText">上传摊位风物照片</span>
+          </label>
+          <input type="file" id="fPhoto" accept="image/*" class="sr-only" />
+          <div class="photo-preview-wrap" id="fPhotoPreviewWrap" hidden>
+            <img id="fPhotoPreviewImg" alt="已上传摊位照片预览" width="76" height="48" fetchpriority="low" />
+            <button type="button" class="text-link-btn" id="clearPhotoBtn">移除</button>
+          </div>
+        </div>
+        <div class="form-hint">支持手机相册选图或现场拍照，自动在本地压缩优化。</div>
       </div>
 
       <div class="form-group">

@@ -63,7 +63,7 @@ node dev.mjs
 3. 参考 [`.env.example`](./.env.example) 配置 Rice、乡建DAO OAuth、Semi OAuth、Cookie 加密种子和 Upstash Redis。
 4. 现场付款测试必须使用不同账号分别作为收款方与付款方，测试站不允许自己付款给自己。
 
-当前默认公网地址为 `https://xiangjizhi.vercel.app`，可通过 `PUBLIC_SITE_URL` 覆盖。
+当前默认公网地址为 `https://xiangji.vercel.app`，可通过 `PUBLIC_SITE_URL` 覆盖。
 
 ## 硬件联动接口
 

@@ -5,7 +5,7 @@
 1. **线上 → 线下语音**：游客在网页点赞某个摊位后，摊位硬件拉取待播报内容并播放「有人给我们点赞啦」。
 2. **线下 → 线上热度**：现场触发「我的喜欢」或扫码支付 1 稻米后，硬件把事件及摊位 ID 回传，网页中的对应摊位热度随共享状态更新。
 
-线上公网地址：`https://xiangjizhi.vercel.app`。以下示例默认使用 A01 的 `stall-puhan`，实际接线时替换为设备绑定的摊位 ID。
+线上公网地址：`https://xiangji.vercel.app`。以下示例默认使用 A01 的 `stall-puhan`，实际接线时替换为设备绑定的摊位 ID。
 
 ## 一、线上点赞触发线下语音
 
@@ -123,21 +123,21 @@ POST /api/hardware-pulse?stall_id=stall-puhan&event=offline_rice
 
 ```bash
 # 1. 模拟网页给 A01 点赞，生成一条待播报语音
-curl -X POST "https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan&event=online_like" \
+curl -X POST "https://xiangji.vercel.app/api/hardware-pulse?stall_id=stall-puhan&event=online_like" \
   -H "Content-Type: application/json" \
   -d '{"speech":"有人给我们点赞啦"}'
 
 # 2. 模拟硬件读取并消费语音，应看到 trigger=true 与 speech
-curl "https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan"
+curl "https://xiangji.vercel.app/api/hardware-pulse?stall_id=stall-puhan"
 
 # 3. 再次读取，应看到 trigger=false
-curl "https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan"
+curl "https://xiangji.vercel.app/api/hardware-pulse?stall_id=stall-puhan"
 
 # 4. 模拟现场「我的喜欢」，响应中的 heat 应上升
-curl -X POST "https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan&event=offline_like"
+curl -X POST "https://xiangji.vercel.app/api/hardware-pulse?stall_id=stall-puhan&event=offline_like"
 
 # 5. 模拟现场扫码支付 1 稻米，响应中的 heat 应再次上升
-curl -X POST "https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan&event=offline_rice"
+curl -X POST "https://xiangji.vercel.app/api/hardware-pulse?stall_id=stall-puhan&event=offline_rice"
 ```
 
 随后刷新网页或等待前端下一次状态轮询，对应摊位会显示新的热度。
@@ -153,7 +153,7 @@ curl -X POST "https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-pu
 
 const char* WIFI_SSID = "现场热点";
 const char* WIFI_PASS = "现场密码";
-const char* BASE_URL = "https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan";
+const char* BASE_URL = "https://xiangji.vercel.app/api/hardware-pulse?stall_id=stall-puhan";
 
 void announceSpeech(const String& body) {
   // 在此解析 speech 并交给实际 TTS / 音频模块。

@@ -252,9 +252,15 @@ let taskReplenishCursor = 0;
 
 function ensureOpenTasksAndOrder(minOpen = 5) {
   if (!Array.isArray(globalStore.tasks)) globalStore.tasks = [];
+  const inProgressTasks = globalStore.tasks.filter((t) => t.status === "in_progress");
   const openTasks = globalStore.tasks.filter((t) => t.status === "open");
-  const doneTasks = globalStore.tasks.filter((t) => t.status !== "open");
-  const existingOpenTitles = new Set(openTasks.map((t) => t.title));
+  const doneTasks = globalStore.tasks.filter(
+    (t) => t.status !== "open" && t.status !== "in_progress"
+  );
+  const existingOpenTitles = new Set([
+    ...openTasks.map((t) => t.title),
+    ...inProgressTasks.map((t) => t.title),
+  ]);
   const added = [];
 
   let guard = 0;
@@ -287,8 +293,9 @@ function ensureOpenTasksAndOrder(minOpen = 5) {
     added.push(fresh);
   }
 
-  doneTasks.sort((a, b) => (b.acceptedAt || b.createdAt || 0) - (a.acceptedAt || a.createdAt || 0));
-  globalStore.tasks = [...openTasks, ...doneTasks.slice(0, 24)];
+  inProgressTasks.sort((a, b) => (b.acceptedAt || b.createdAt || 0) - (a.acceptedAt || a.createdAt || 0));
+  doneTasks.sort((a, b) => (b.completedAt || b.acceptedAt || b.createdAt || 0) - (a.completedAt || a.acceptedAt || a.createdAt || 0));
+  globalStore.tasks = [...inProgressTasks, ...openTasks, ...doneTasks.slice(0, 24)];
   return added;
 }
 
@@ -783,19 +790,20 @@ export function addTask(input) {
   return { task, broadcast };
 }
 
-export function acceptTask(taskId, userName = "社区伙伴") {
+export function acceptTask(taskId, userName = "社区伙伴", accepterIdentity = null) {
   const task = globalStore.tasks.find((t) => t.id === taskId);
   if (!task) return { error: "TASK_NOT_FOUND" };
-  if (task.status === "accepted") {
+  if (task.status !== "open") {
     return { alreadyAccepted: true, task };
   }
-  task.status = "accepted";
+  task.status = "in_progress";
   task.acceptedBy = String(userName || "社区伙伴").trim().slice(0, 24);
+  task.acceptedBySub = accepterIdentity?.ownerSub || "";
   task.acceptedAt = Date.now();
 
   const stall = findRawStall(task.stallId);
   if (stall) {
-    stall.heat = +(Number(stall.heat || 8) + 2).toFixed(1);
+    stall.heat = +(Number(stall.heat || 8) + 1.2).toFixed(1);
     stall.daysAgo = 0;
   }
 
@@ -804,9 +812,9 @@ export function acceptTask(taskId, userName = "社区伙伴") {
     fromStallId: task.stallId,
     toStallId: task.targetStallId || null,
     actor: `${task.acceptedBy} ⇄ ${task.stallName}`,
-    summary: `揭榜互助「${task.title.slice(0, 18)}…」`,
-    rice: task.reward,
-    type: "task",
+    summary: `已接取任务「${task.title.slice(0, 18)}…」（进行中）`,
+    rice: 0,
+    type: "task_accept",
     createdAt: Date.now(),
   };
   globalStore.flows.unshift(flow);
@@ -827,6 +835,51 @@ export function acceptTask(taskId, userName = "社区伙伴") {
     });
     globalStore.broadcasts = globalStore.broadcasts.slice(0, 12);
   }
+  return { task, flow, reward: task.reward };
+}
+
+export function completeTask(taskId, ownerIdentity = null) {
+  const task = globalStore.tasks.find((t) => t.id === taskId);
+  if (!task) return { error: "TASK_NOT_FOUND" };
+  if (task.status === "completed" || task.status === "accepted") {
+    return { alreadyCompleted: true, task };
+  }
+  if (task.status !== "in_progress") {
+    return { error: "该任务尚未被接取，无需确认完成", status: 400 };
+  }
+
+  const ownedMerchant = ownerIdentity?.ownerSubs?.length
+    ? findMerchantByOwner(ownerIdentity.ownerSubs)
+    : null;
+  if (!ownedMerchant || ownedMerchant.id !== task.stallId) {
+    return {
+      forbidden: true,
+      error: "仅发布该任务的所属商户可确认任务完成",
+    };
+  }
+
+  task.status = "completed";
+  task.completedAt = Date.now();
+  task.completedBy = ownedMerchant.name;
+
+  const stall = findRawStall(task.stallId);
+  if (stall) {
+    stall.heat = +(Number(stall.heat || 8) + 2).toFixed(1);
+    stall.daysAgo = 0;
+  }
+
+  const flow = {
+    id: "flow-" + Date.now().toString(36),
+    fromStallId: task.stallId,
+    toStallId: task.targetStallId || null,
+    actor: `${task.stallName} ✓ ${task.acceptedBy || "社区伙伴"}`,
+    summary: `确认完成互助「${task.title.slice(0, 18)}…」`,
+    rice: task.reward,
+    type: "task_complete",
+    createdAt: Date.now(),
+  };
+  globalStore.flows.unshift(flow);
+  ensureOpenTasksAndOrder(5);
   return { task, flow, reward: task.reward };
 }
 

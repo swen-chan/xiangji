@@ -6,6 +6,7 @@ import {
   addStall,
   addTask,
   bindStallWallet,
+  completeTask,
   ensureHydrated,
   findMerchantByOwner,
   findRawStall,
@@ -151,9 +152,33 @@ export default async function handler(req, res) {
       if (!body.taskId) {
         return res.status(400).json({ error: "缺少任务 ID" });
       }
-      const result = acceptTask(body.taskId, body.userName);
+      const identity = getCurrentSessionIdentity(req);
+      const result = acceptTask(body.taskId, body.userName, identity);
       if (result.error) {
         return res.status(404).json({ error: result.error });
+      }
+      await persistStore();
+      return res.status(200).json({
+        ok: true,
+        ...result,
+        state: getPublicState(),
+      });
+    }
+
+    if (action === "complete_task") {
+      if (!body.taskId) {
+        return res.status(400).json({ error: "缺少任务 ID" });
+      }
+      const identity = getCurrentSessionIdentity(req);
+      if (!identity.loggedIn) {
+        return res.status(401).json({ error: "请先登录所属商户账号再确认任务完成", needsLogin: true });
+      }
+      const result = completeTask(body.taskId, identity);
+      if (result.forbidden) {
+        return res.status(403).json({ error: result.error });
+      }
+      if (result.error) {
+        return res.status(result.status || 404).json({ error: result.error });
       }
       await persistStore();
       return res.status(200).json({
@@ -326,8 +351,13 @@ export default async function handler(req, res) {
           process.env.RICE_API_BASE_URL ||
           "https://xjdao.net"
         ).replace(/\/$/, "");
+        const reqHost = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
+        const reqProto = String(req.headers["x-forwarded-proto"] || "https").split(",")[0].trim();
+        const derivedOrigin = reqHost && !reqHost.includes("127.0.0.1") && !reqHost.includes("localhost")
+          ? `${reqProto}://${reqHost}`
+          : "https://xiangji.vercel.app";
         const publicOrigin = (
-          process.env.PUBLIC_SITE_URL || "https://xiangjizhi.vercel.app"
+          process.env.PUBLIC_SITE_URL || derivedOrigin
         ).replace(/\/$/, "");
 
         const rawKey = String(body.idempotencyKey || "").trim();

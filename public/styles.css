@@ -2065,6 +2065,20 @@ body.scan-onboard-mode #onboardDialog::backdrop {
   color: #1b5d34;
 }
 
+.status-tag.in-progress {
+  background: #f8e9ca;
+  color: #825110;
+  border: 1px solid rgba(154, 98, 22, 0.28);
+}
+
+.stall-address-line {
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.45;
+}
+
 .stall-story {
   font-family: var(--serif);
   font-size: 15.5px;
@@ -2171,6 +2185,27 @@ body.scan-onboard-mode #onboardDialog::backdrop {
 
 .list-row.done {
   opacity: 0.64;
+}
+
+.list-row.in-progress {
+  background: rgba(244, 232, 205, 0.32);
+  margin: 4px -6px;
+  padding: 12px 8px;
+  border-radius: var(--radius-sm);
+  border-bottom-color: rgba(154, 98, 22, 0.22);
+}
+
+.task-group-heading {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--moss-dark);
+  letter-spacing: 0.04em;
+  padding: 12px 2px 5px;
+  border-bottom: 1px dashed var(--line-strong);
+}
+
+.task-group-heading:first-child {
+  padding-top: 6px;
 }
 
 .list-row-clickable {

@@ -32,7 +32,7 @@
 
 ## 链接
 
-- 在线演示：<https://xiangjizhi.vercel.app>
+- 在线演示：<https://xiangji.vercel.app>
 - 项目仓库：<https://github.com/swen-chan/xiangji>
 - 乡建DAO测试环境：<https://xjdao.net>
 

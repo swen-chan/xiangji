@@ -228,7 +228,7 @@ function showToast(msg) {
   }, 3300);
 }
 
-const PUBLIC_VERCEL_ORIGIN = "https://xiangjizhi.vercel.app";
+const PUBLIC_VERCEL_ORIGIN = "https://xiangji.vercel.app";
 
 // 扫码链接统一使用公网 HTTPS 地址（避免本地 127.0.0.1 调试时手机扫码打不开）
 function getPublicOrigin() {
@@ -923,29 +923,39 @@ function openStallDetail(stallId) {
     </section>
   `;
 
+  const myMerchantId = state.auth?.merchant?.id || "";
   const tasksHtml = stallTasks.length
     ? `
       <div class="section-subhead">
         ${ico("hands", "ico-sm")}
-        <span>摊主互助需求</span>
+        <span>商户互助需求</span>
       </div>
       <div class="divided-list">
         ${stallTasks
-          .map(
-            (t) => `
-          <div class="list-row ${t.status === "accepted" ? "done" : ""}">
+          .map((t) => {
+            const isOpen = t.status === "open";
+            const isInProgress = t.status === "in_progress";
+            const canConfirm = isInProgress && myMerchantId && myMerchantId === t.stallId;
+            return `
+          <div class="list-row ${!isOpen && !isInProgress ? "done" : isInProgress ? "in-progress" : ""}">
             <div>
               <div class="task-title">${escapeHtml(t.title)}</div>
-              <div class="meta tabular">回馈 +${t.reward} 🌾 · ${escapeHtml(t.perk)}</div>
+              <div class="meta tabular">回馈 +${t.reward} 🌾 · ${escapeHtml(t.perk)}${isInProgress ? ` · 接单人：${escapeHtml(t.acceptedBy || "社区伙伴")}` : ""}</div>
             </div>
-            ${
-              t.status === "open"
-                ? `<button type="button" class="soft-gold detail-accept-task tabular" data-task-id="${escapeHtml(t.id)}" style="white-space:nowrap;">接受 +${t.reward} 🌾</button>`
-                : `<span class="meta">${ico("check", "ico-xs")} ${escapeHtml(t.acceptedBy || "已接")}</span>`
-            }
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              ${
+                isOpen
+                  ? `<button type="button" class="soft-gold detail-accept-task tabular" data-task-id="${escapeHtml(t.id)}" style="white-space:nowrap;">接受 +${t.reward} 🌾</button>`
+                  : isInProgress
+                  ? canConfirm
+                    ? `<button type="button" class="primary detail-complete-task tabular" data-task-id="${escapeHtml(t.id)}" style="white-space:nowrap;">确认完成</button>`
+                    : `<span class="status-tag in-progress">进行中 · 待商户确认</span>`
+                  : `<span class="meta">${ico("check", "ico-xs")} 已完成</span>`
+              }
+            </div>
           </div>
-        `
-          )
+        `;
+          })
           .join("")}
       </div>
     `
@@ -966,10 +976,13 @@ function openStallDetail(stallId) {
         <h1 id="detailDialogTitle">${ico(iconName)}<span>${escapeHtml(s.name)}</span></h1>
         <div class="stall-meta-row">
           <span class="booth-chip">${escapeHtml(s.nodeShort || s.node || "乡建节点")}</span>
-          <span class="tabular">${escapeHtml(s.address || s.node || "")} · 热度 ${calcEffectiveHeat(s).toFixed(1)}</span>
+          <span class="tabular">热度 ${calcEffectiveHeat(s).toFixed(1)}</span>
           ${walletBadge}
         </div>
-        <div class="meta" style="margin-top:4px;">
+        <div class="stall-address-line">
+          地址：${escapeHtml(s.address || `${s.province || ""}${s.city || ""}` || "全国乡建节点驻地")}
+        </div>
+        <div class="meta" style="margin-top:2px;">
           主理人：${escapeHtml(s.ownerName || "乡建伙伴")} · ${escapeHtml(s.did || "@node.xjdao.net")}
         </div>
       </div>
@@ -1237,6 +1250,9 @@ function openStallDetail(stallId) {
 
   sheet.querySelectorAll(".detail-accept-task").forEach((btn) => {
     btn.addEventListener("click", () => handleAcceptTask(btn.dataset.taskId, true));
+  });
+  sheet.querySelectorAll(".detail-complete-task").forEach((btn) => {
+    btn.addEventListener("click", () => handleCompleteTask(btn.dataset.taskId, true));
   });
 
   updateOrderSummary();
@@ -1877,44 +1893,77 @@ function renderTaskModalContent() {
     return;
   }
 
-  const orderedTasks = [
-    ...state.tasks.filter((t) => t.status === "open"),
-    ...state.tasks.filter((t) => t.status !== "open"),
-  ];
+  const inProgressTasks = state.tasks.filter((t) => t.status === "in_progress");
+  const openTasks = state.tasks.filter((t) => t.status === "open");
+  const doneTasks = state.tasks.filter((t) => t.status !== "open" && t.status !== "in_progress");
+  const myMerchantId = myMerchant?.id || "";
 
-  container.innerHTML = orderedTasks
-    .map((t) => {
-      const isOpen = t.status === "open";
-      const iconName = resolveStallIconName(t.stallId || "");
-      return `
-        <div class="list-row ${isOpen ? "" : "done"}">
-          <div style="flex:1;">
-            <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
-              <span class="task-tag">${escapeHtml(t.tag || "现场搭把手")}</span>
-              <span style="font-size:12.5px;font-weight:600;color:var(--moss-dark);display:inline-flex;align-items:center;gap:4px;">
-                ${ico(iconName, "ico-xs")}
-                <span>${escapeHtml(t.stallName)}</span>
-              </span>
-            </div>
-            <div class="task-title">${escapeHtml(t.title)}</div>
-            <div class="task-perk">线下回馈：${escapeHtml(t.perk || "摊主当面致谢")}</div>
+  const renderTaskRow = (t) => {
+    const isOpen = t.status === "open";
+    const isInProgress = t.status === "in_progress";
+    const isDone = !isOpen && !isInProgress;
+    const canConfirm = isInProgress && myMerchantId && myMerchantId === t.stallId;
+    const iconName = resolveStallIconName(t.stallId || "");
+    return `
+      <div class="list-row ${isDone ? "done" : isInProgress ? "in-progress" : ""}">
+        <div style="flex:1;min-width:0;">
+          <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+            <span class="task-tag">${escapeHtml(t.tag || "现场搭把手")}</span>
+            ${isInProgress ? `<span class="status-tag in-progress">进行中</span>` : ""}
+            <span style="font-size:12.5px;font-weight:600;color:var(--moss-dark);display:inline-flex;align-items:center;gap:4px;">
+              ${ico(iconName, "ico-xs")}
+              <span>${escapeHtml(t.stallName)}</span>
+            </span>
           </div>
-          <div>
+          <div class="task-title">${escapeHtml(t.title)}</div>
+          <div class="task-perk">
             ${
-              isOpen
-                ? `<button type="button" class="gold accept-task-btn tabular" data-task-id="${escapeHtml(t.id)}">
-                    接受任务 · +${t.reward} 🌾
-                  </button>`
-                : `<span class="status-tag tabular">${ico("check", "ico-xs")}<span>${escapeHtml(t.acceptedBy || "已接")} +${t.reward} 🌾</span></span>`
+              isInProgress
+                ? `接单人：${escapeHtml(t.acceptedBy || "社区伙伴")} · 待「${escapeHtml(t.stallName)}」确认完成后结算 +${t.reward} 🌾`
+                : `回馈：${escapeHtml(t.perk || "商户当面致谢")}`
             }
           </div>
         </div>
-      `;
-    })
-    .join("");
+        <div style="flex-shrink:0;">
+          ${
+            isOpen
+              ? `<button type="button" class="gold accept-task-btn tabular" data-task-id="${escapeHtml(t.id)}">
+                  接受任务 · +${t.reward} 🌾
+                </button>`
+              : isInProgress
+              ? canConfirm
+                ? `<button type="button" class="primary complete-task-btn tabular" data-task-id="${escapeHtml(t.id)}">
+                    确认完成 · 结 ${t.reward} 🌾
+                  </button>`
+                : `<span class="status-tag in-progress tabular">待商户确认</span>`
+              : `<span class="status-tag tabular">${ico("check", "ico-xs")}<span>已完成 · +${t.reward} 🌾</span></span>`
+          }
+        </div>
+      </div>
+    `;
+  };
+
+  let html = "";
+  if (inProgressTasks.length) {
+    html += `<div class="task-group-heading">进行中的任务（${inProgressTasks.length}）· 需所属商户确认完成</div>`;
+    html += inProgressTasks.map(renderTaskRow).join("");
+  }
+  if (openTasks.length) {
+    html += `<div class="task-group-heading">待揭榜任务（${openTasks.length}）</div>`;
+    html += openTasks.map(renderTaskRow).join("");
+  }
+  if (doneTasks.length) {
+    html += `<div class="task-group-heading">已完成记录（${doneTasks.length}）</div>`;
+    html += doneTasks.map(renderTaskRow).join("");
+  }
+
+  container.innerHTML = html;
 
   container.querySelectorAll(".accept-task-btn").forEach((btn) => {
     btn.addEventListener("click", () => handleAcceptTask(btn.dataset.taskId, false));
+  });
+  container.querySelectorAll(".complete-task-btn").forEach((btn) => {
+    btn.addEventListener("click", () => handleCompleteTask(btn.dataset.taskId, false));
   });
 }
 
@@ -1926,10 +1975,28 @@ async function handleAcceptTask(taskId, fromDetail = false) {
   });
   if (!res?.ok) return;
   if (res.alreadyAccepted) {
-    showToast("该互助任务刚刚已被其他伙伴接下");
+    showToast("该互助任务已被接取");
     renderTaskModalContent();
     return;
   }
+
+  const reward = Number(res.reward) || 3;
+
+  if (fromDetail) {
+    openStallDetail(res.task.stallId);
+  } else {
+    renderTaskModalContent();
+  }
+
+  showToast(`已接取「${res.task.stallName}」任务，已进入「进行中」，待商户确认完成后发放 ${reward} 🌾`);
+}
+
+async function handleCompleteTask(taskId, fromDetail = false) {
+  const res = await postStateAction({
+    action: "complete_task",
+    taskId,
+  });
+  if (!res?.ok) return;
 
   const reward = Number(res.reward) || 3;
   state.riceBag += reward;
@@ -1945,9 +2012,9 @@ async function handleAcceptTask(taskId, fromDetail = false) {
   mapRenderer?.triggerRiceFlight(res.task.stallId, {
     reverse: true,
     count: Math.min(6, reward + 1),
-    label: `互助达成 +${reward} 稻米`,
+    label: `任务完成 +${reward} 🌾`,
   });
-  showToast(`已接受「${res.task.stallName}」互助任务，稻米 +${reward} 粒已入袋`);
+  showToast(`已确认任务完成，已为接单伙伴结算 +${reward} 🌾`);
 }
 
 async function handleCreateTask() {

@@ -1,6 +1,6 @@
 # 《乡集》(xiangji) Agent 开发与设计规范 (AGENTS.md)
 
-本项目为 **《乡集》（`xiangji`）—— 大理乡建市集活地图 & 乡建DAO去中心化线下互助社区经济应用**（原生 HTML/CSS/ES Modules + Vercel Node.js Serverless 架构，锁定测试环境 `https://xjdao.net`，当前默认线上公网部署地址 `https://xiangjizhi.vercel.app`，支持通过 `PUBLIC_SITE_URL` 环境变量覆盖）。
+本项目为 **《乡集》（`xiangji`）—— 全国乡建节点与商户资产热力活地图 & 乡建DAO去中心化互助社区经济应用**（原生 HTML/CSS/ES Modules + Vercel Node.js Serverless 架构，锁定测试环境 `https://xjdao.net`，默认公网域名 `https://xiangji.vercel.app`，动态适配请求域名并支持 `PUBLIC_SITE_URL` 覆盖）。
 
 ---
 

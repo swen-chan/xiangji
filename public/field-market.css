@@ -1,0 +1,56 @@
+#fieldGuide {
+  max-width: 1080px;
+  margin: 0 auto;
+  background: #f8f5e9;
+  color: #283d32;
+}
+.guide-mast, .guide-heading, .guide-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 4%;
+}
+.guide-mast { border-bottom: 1px solid #b9beaa; }
+.guide-mast strong, .guide-heading h1 { font-family: var(--serif); letter-spacing: .1em; }
+.guide-mast strong { font-size: 25px; }
+.guide-seal { background: #93492e; color: #fff5dc; padding: 2px 7px; transform: rotate(-4deg); }
+.guide-heading, .guide-foot { justify-content: space-between; flex-wrap: wrap; }
+.guide-heading h1 { margin: 0; font-size: clamp(28px, 5vw, 44px); }
+.guide-heading p, .guide-foot { color: #526256; font-size: 14px; }
+.guide-heading p { margin: 0; }
+.guide-map {
+  position: relative;
+  height: clamp(350px, 46vw, 465px);
+  background: #e8e4c9 url("/art/field-market.webp") center / 100% 100% no-repeat;
+}
+.guide-hill, .guide-water {
+  position: absolute; font-family: var(--serif); font-weight: bold; letter-spacing: .25em;
+}
+.guide-hill { left: 9%; top: 9%; }
+.guide-water { right: 3%; bottom: 10%; writing-mode: vertical-rl; }
+.guide-pin {
+  position: absolute; transform: translateX(-50%); min-height: 44px; white-space: nowrap;
+  background: #fff7e1; color: #324330; border: 1px solid #85856b; border-radius: 5px;
+  padding: 6px 10px; font-weight: 600;
+}
+.guide-pin.grain { left: 20%; top: 54%; }
+.guide-pin.tea { left: 49%; top: 27%; }
+.guide-pin.mushroom { left: 71%; top: 64%; background: #85472e; color: #fff4d8; }
+.guide-pin.mushroom.is-lit { background: #ffe196; color: #49331e; box-shadow: 0 0 0 4px #ffc86488, 0 0 30px 12px #ffcb5088; }
+.guide-foot a, .guide-return { color: #3d5946; text-underline-offset: 4px; }
+.mushroom-plate {
+  position: relative; height: clamp(145px, 23vh, 220px); margin: 12px 0;
+  background: #e8e4c9 url("/art/mushroom.webp") center / auto 100% no-repeat; overflow: hidden;
+}
+.field-lamp {
+  position: absolute; right: 18%; top: 26%; width: 27px; height: 36px; border: 2px solid #75694d;
+  border-radius: 40%; background: repeating-linear-gradient(90deg,#89795b 0 1px,#b2a282 2px 7px);
+}
+.field-lamp::before, .field-lamp::after { content: ""; position: absolute; left: 50%; background: #806a4d; }
+.field-lamp::before { height: 90px; width: 1px; bottom: 100%; }
+.field-lamp::after { width: 3px; height: 9px; top: 100%; }
+.mushroom-plate.is-lit .field-lamp {
+  background: repeating-linear-gradient(90deg,#eb9d3f 0 1px,#ffeaa0 2px 7px);
+  box-shadow: 0 0 10px 6px #ffdc76, 0 0 38px 20px #ffd474bb;
+}
+.lamp-caption { position: absolute; bottom: 6px; left: 12px; color: #534c36; font-size: 13px; }

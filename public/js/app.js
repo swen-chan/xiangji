@@ -38,6 +38,29 @@ const state = {
 };
 
 let mapRenderer = null;
+const mushroomStallId = "stall-mushroom";
+const guide = document.getElementById("fieldGuide");
+const guidePins = [...guide.querySelectorAll("[data-stall]")];
+const pendingRice = new Set();
+let lampTimer;
+
+// Both lamps read the same confirmed rice event, including after a checkout redirect.
+function renderFieldLamps() {
+  const gift = state.flows.find((flow) =>
+    flow.type === "light" && flow.fromStallId === mushroomStallId
+  );
+  const remaining = gift ? gift.createdAt + 8000 - Date.now() : 0;
+  const lit = remaining > 0;
+  guide.querySelector(".mushroom").classList.toggle("is-lit", lit);
+  document.getElementById("guideLampLabel").textContent = lit ? "· 亮灯中" : "›";
+  const plate = document.querySelector(".mushroom-plate");
+  if (plate) {
+    plate.classList.toggle("is-lit", lit);
+    plate.querySelector(".lamp-caption").textContent = lit ? "收到稻米 · 菌菇灯亮起" : "菌菇灯待机";
+  }
+  clearTimeout(lampTimer);
+  if (lit) lampTimer = setTimeout(renderFieldLamps, remaining);
+}
 
 function escapeHtml(str) {
   return String(str ?? "").replace(/[&<>"']/g, (c) => ({
@@ -128,6 +151,10 @@ function getFilteredStalls() {
 
 function renderAll() {
   updateHeaderWallet(false);
+  for (const pin of guidePins) {
+    pin.disabled = !state.stalls.some((s) => s.id === pin.dataset.stall);
+  }
+  renderFieldLamps();
 
   const openTasks = state.tasks.filter((t) => t.status === "open");
   document.getElementById("openTaskCount").textContent = String(openTasks.length);
@@ -248,13 +275,16 @@ function openStallDetail(stallId) {
           热度状态：<strong>${heatStateLabel}</strong>（${s.daysAgo + state.simDays === 0 ? "今日刚有互动" : `距上次互动 ${s.daysAgo + state.simDays} 天`}）
         </div>
       </div>
-      <button type="button" id="closeDetailBtn">关闭</button>
+      <button type="button" id="closeDetailBtn">回到市集</button>
     </div>
 
+    ${s.id === mushroomStallId ? `<div class="mushroom-plate" aria-label="平菇与摊位灯笼插画">
+      <span class="field-lamp" aria-hidden="true"></span><span class="lamp-caption" role="status"></span>
+    </div>` : ""}
     <div class="story-box">${escapeHtml(s.story)}</div>
     <div class="ai-box"><strong>🧭 田野逛集向导：</strong>${escapeHtml(s.aiPitch)}</div>
 
-    ${tasksHtml}
+    ${s.id === mushroomStallId ? "" : tasksHtml}
 
     <div class="actions-row">
       <button type="button" class="gold" id="payRiceBtn">
@@ -277,10 +307,23 @@ function openStallDetail(stallId) {
         <button type="button" class="primary" id="saveInlineKeyBtn">保存密钥（稻米将直入该摊主钱包）</button>
       </div>
     </div>
+    ${s.id === mushroomStallId ? tasksHtml : ""}
   `;
 
   document.getElementById("closeDetailBtn").onclick = () => closeOverlay("detailOverlay");
-  document.getElementById("payRiceBtn").onclick = () => lightStallWithRice(s.id);
+  const payButton = document.getElementById("payRiceBtn");
+  payButton.disabled = pendingRice.has(s.id);
+  payButton.onclick = async () => {
+    if (pendingRice.has(s.id)) return;
+    pendingRice.add(s.id);
+    payButton.disabled = true;
+    try {
+      await lightStallWithRice(s.id);
+    } finally {
+      pendingRice.delete(s.id);
+      if (state.selectedStallId === s.id) document.getElementById("payRiceBtn").disabled = false;
+    }
+  };
   document.getElementById("shareStallBtn").onclick = () => openShareModal(s.id);
   document.getElementById("favStallBtn").onclick = () => {
     if (state.favorites.has(s.id)) {
@@ -339,15 +382,6 @@ async function lightStallWithRice(stallId) {
 
   if (!canUseRealCheckout) {
     // 演示点亮模式：触发飞米入灯动画、热度增加与硬件脉冲
-    closeOverlay("detailOverlay");
-    mapRenderer?.triggerRiceFlight(stallId, {
-      fromTop: state.riceBag > 0,
-      label: "🌾 +3 点亮风灯",
-    });
-    if (state.riceBag > 0) {
-      state.riceBag = Math.max(0, state.riceBag - 1);
-      saveUserLocal();
-    }
     const data = await postStateAction({
       action: "demo_light_stall",
       stallId,
@@ -355,6 +389,11 @@ async function lightStallWithRice(stallId) {
       userName: state.userName,
     });
     if (data?.ok) {
+      if (stallId !== mushroomStallId && state.selectedStallId === stallId) closeOverlay("detailOverlay");
+      mapRenderer?.triggerRiceFlight(stallId, { fromTop: state.riceBag > 0, label: "🌾 收到一粒稻米" });
+      state.riceBag = Math.max(0, state.riceBag - 1);
+      saveUserLocal();
+      updateHeaderWallet(false);
       showToast(`🌾 已为「${stall.name}」送出稻米点亮风灯！（绑定 xjdao.net 密钥后可跳转真实收银台）`);
     }
     return;
@@ -1070,13 +1109,20 @@ function bindGlobalUI() {
 }
 
 async function init() {
-  mapRenderer = new CangErMapRenderer({
-    canvas: document.getElementById("mapCanvasSurface"),
-    pinsContainer: document.getElementById("pinsLayer"),
-    onSelectStall: (stallId) => openStallDetail(stallId),
-    onSelectEmptyBooth: (boothId) => openQrStandeeModal(boothId),
-    calcHeat: calcEffectiveHeat,
-  });
+  const qs = new URLSearchParams(window.location.search);
+  const classic = qs.get("view") === "market" || qs.get("mode") === "onboard";
+  guide.hidden = classic;
+  document.querySelector(".app").hidden = !classic;
+  for (const pin of guidePins) pin.onclick = () => openStallDetail(pin.dataset.stall);
+  if (classic) {
+    mapRenderer = new CangErMapRenderer({
+      canvas: document.getElementById("mapCanvasSurface"),
+      pinsContainer: document.getElementById("pinsLayer"),
+      onSelectStall: (stallId) => openStallDetail(stallId),
+      onSelectEmptyBooth: (boothId) => openQrStandeeModal(boothId),
+      calcHeat: calcEffectiveHeat,
+    });
+  }
 
   bindGlobalUI();
   updateHeaderWallet(false);
@@ -1099,7 +1145,6 @@ async function init() {
   await fetchServerState(true);
 
   // 3. 解析 URL 直达路由：扫码入驻专码 (?mode=onboard)、扫码直达摊位 (?stall=...)、稻米支付回调 (?rice_status=...)
-  const qs = new URLSearchParams(window.location.search);
   const mode = qs.get("mode");
   const boothParam = qs.get("booth") || "";
   const targetStall = qs.get("stall");

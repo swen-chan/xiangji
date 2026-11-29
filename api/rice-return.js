@@ -103,7 +103,7 @@ export default async function handler(req, res) {
     }
 
     const params = new URLSearchParams({
-      rice_status: verified ? "succeeded" : payment.status || "pending",
+      rice_status: verified ? "succeeded" : payment.status === "succeeded" ? "verification_failed" : payment.status || "pending",
       rice_order_id: String(riceOrderId),
       lit_stall: stallId,
       amount: String(payment.amount || "1"),

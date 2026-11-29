@@ -5,9 +5,22 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
   <title>乡集志 · 大理乡建市集活地图</title>
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/field-market.css" />
 </head>
 <body>
   <div class="toast" id="toast"></div>
+
+  <main id="fieldGuide" hidden>
+    <header class="guide-mast"><span class="guide-seal">集</span><strong>乡集志</strong><span>大理 · 乡野市集</span></header>
+    <div class="guide-heading"><h1>苍洱赶集图</h1><p>点一处摊位，进去逛逛</p></div>
+    <div class="guide-map" aria-label="乡野市集摊位示意图">
+      <span class="guide-hill">苍山山麓</span><span class="guide-water">洱海畔</span>
+      <button class="guide-pin grain" data-stall="stall-puhan" disabled><small>A01</small> 蒲韩风物</button>
+      <button class="guide-pin tea" data-stall="stall-tea" disabled><small>B02</small> 古树茶寮</button>
+      <button class="guide-pin mushroom" data-stall="stall-mushroom" disabled><small>B04</small> 菌菇摊 <span id="guideLampLabel">›</span></button>
+    </div>
+    <footer class="guide-foot"><span>手绘导览 · 摊位位置示意</span><a href="/?view=market">全部摊位与互助 →</a></footer>
+  </main>
 
   <div class="app">
     <header class="top-header">
@@ -23,6 +36,7 @@
       </div>
 
       <div class="header-actions">
+        <a class="guide-return" href="/">回到乡野导览</a>
         <button type="button" class="user-wallet-pill" id="userRoleBtn" title="点击切换演示身份">
           <span id="userNameLabel">👤 赶集青年·小周</span>
           <span class="rice-bag" id="riceBagBadge">🌾 6 稻米</span>

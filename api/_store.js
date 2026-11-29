@@ -384,6 +384,7 @@ export function getPublicState() {
     broadcasts: globalStore.broadcasts.slice(0, 10),
     posts: globalStore.posts.slice(0, 20),
     pulses,
+    serverNow: Date.now(),
     updatedAt: globalStore.updatedAt,
   };
 }

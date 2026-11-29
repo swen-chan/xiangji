@@ -1186,6 +1186,115 @@ body.scan-onboard-mode #onboardDialog::backdrop {
   margin: 16px 0;
 }
 
+/* B04 苍山菌菇摊专属版画插画与 8 秒同步风灯 */
+.stall-plate {
+  position: relative;
+  margin: 14px 0 4px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: #e8e3ca;
+  border: 1px solid var(--line);
+  aspect-ratio: 16 / 9;
+  max-height: 204px;
+  width: 100%;
+}
+
+.stall-plate::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 82% 48%,
+    rgba(245, 190, 82, 0.42) 0%,
+    rgba(245, 190, 82, 0.14) 36%,
+    rgba(245, 190, 82, 0) 68%
+  );
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+
+.stall-plate.is-lit::after {
+  opacity: 1;
+}
+
+.stall-plate-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 42% center;
+  display: block;
+}
+
+.stall-plate-lamp {
+  position: absolute;
+  top: 0;
+  right: 12%;
+  width: 44px;
+  height: 102px;
+  pointer-events: none;
+  z-index: 2;
+  color: #6b5e44;
+  transition: color 0.35s ease, filter 0.35s ease;
+}
+
+.stall-plate-lamp .lamp-body {
+  fill: #d6cba9;
+  transition: fill 0.35s ease;
+}
+
+.stall-plate-lamp .lamp-core {
+  fill: #e7dec0;
+  transition: fill 0.35s ease;
+}
+
+.stall-plate.is-lit .stall-plate-lamp {
+  color: #965b12;
+  filter: drop-shadow(0 6px 14px rgba(214, 146, 36, 0.55));
+}
+
+.stall-plate.is-lit .stall-plate-lamp .lamp-body {
+  fill: #f9d176;
+}
+
+.stall-plate.is-lit .stall-plate-lamp .lamp-core {
+  fill: #fff7d6;
+}
+
+.stall-plate-caption {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(251, 249, 243, 0.92);
+  color: var(--moss-dark);
+  font-size: 12px;
+  font-weight: 600;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+.stall-plate-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #8a998e;
+  transition: background-color 0.25s ease;
+}
+
+.stall-plate.is-lit .stall-plate-caption {
+  background: var(--amber-soft);
+  color: var(--amber-ink);
+}
+
+.stall-plate.is-lit .stall-plate-dot {
+  background: #d98218;
+}
+
 .guide-note {
   display: flex;
   align-items: flex-start;

@@ -43,9 +43,45 @@ const state = {
   seenBroadcastIds: new Set(),
   broadcastQueue: [],
   broadcastShowing: false,
+  clockOffsetMs: 0,
 };
 
 let mapRenderer = null;
+const MUSHROOM_STALL_ID = "stall-mushroom";
+const LAMP_DURATION_MS = 8000;
+const pendingRice = new Set();
+let lampTimer = null;
+
+// 按服务端同步时间计算摊位最新一次赠米的 8 秒亮灯剩余时长（避免端云时钟偏差）
+function getStallLampRemainingMs(stallId) {
+  const gift = state.flows.find(
+    (flow) => flow.type === "light" && flow.fromStallId === stallId
+  );
+  if (!gift || !gift.createdAt) return 0;
+  const syncedNow = Date.now() - state.clockOffsetMs;
+  return Math.max(0, gift.createdAt + LAMP_DURATION_MS - syncedNow);
+}
+
+function renderFieldLamps() {
+  const remaining = getStallLampRemainingMs(MUSHROOM_STALL_ID);
+  const lit = remaining > 0;
+  const plate = document.getElementById("mushroomPlate");
+  if (plate) {
+    plate.classList.toggle("is-lit", lit);
+    const caption = plate.querySelector(".stall-plate-text");
+    if (caption) {
+      caption.textContent = lit ? "收到稻米 · 菌菇灯亮起" : "菌菇灯待机";
+    }
+  }
+
+  clearTimeout(lampTimer);
+  if (lit) {
+    lampTimer = setTimeout(() => {
+      renderFieldLamps();
+      renderAll();
+    }, remaining + 40);
+  }
+}
 
 function escapeHtml(str) {
   return String(str ?? "").replace(/[&<>"']/g, (c) => ({
@@ -211,17 +247,26 @@ function renderAll() {
   document.getElementById("openTaskCount").textContent = String(openTasks.length);
 
   const filtered = getFilteredStalls();
+  const syncedPulses = { ...(state.pulses || {}) };
+  if (getStallLampRemainingMs(MUSHROOM_STALL_ID) > 0) {
+    syncedPulses[MUSHROOM_STALL_ID] = {
+      ...(syncedPulses[MUSHROOM_STALL_ID] || { count: 1 }),
+      active: true,
+    };
+  }
   mapRenderer?.setState({
     boothSlots: state.boothSlots,
     allStalls: state.stalls,
     stalls: filtered,
     flows: state.flows,
-    pulses: state.pulses,
+    pulses: syncedPulses,
     selectedId: state.selectedStallId,
     simDays: state.simDays,
     mode: state.viewMode,
     showFlows: state.showFlows,
   });
+
+  renderFieldLamps();
 
   // 渲染底部刊物式「市集互助流转志」（细线分栏，无嵌套卡片）
   const ledgerEl = document.getElementById("ledgerList");
@@ -305,6 +350,29 @@ function openStallDetail(stallId) {
     `
     : "";
 
+  const mushroomPlateHtml =
+    s.id === MUSHROOM_STALL_ID
+      ? `
+      <figure class="stall-plate" id="mushroomPlate">
+        <img class="stall-plate-img" src="/art/mushroom.webp" alt="苍山菌菇实验室生态平菇风物插画" />
+        <svg class="stall-plate-lamp" viewBox="0 0 44 102" aria-hidden="true">
+          <line x1="22" y1="0" x2="22" y2="34" stroke="currentColor" stroke-width="1.5" />
+          <line x1="15" y1="35" x2="29" y2="35" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          <rect class="lamp-body" x="9" y="38" width="26" height="40" rx="11" stroke="currentColor" stroke-width="1.75" />
+          <ellipse class="lamp-core" cx="22" cy="58" rx="6.5" ry="12" />
+          <line x1="16" y1="38" x2="16" y2="78" stroke="currentColor" stroke-width="1.2" opacity="0.45" />
+          <line x1="28" y1="38" x2="28" y2="78" stroke="currentColor" stroke-width="1.2" opacity="0.45" />
+          <line x1="15" y1="81" x2="29" y2="81" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          <line x1="22" y1="81" x2="22" y2="92" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+        </svg>
+        <figcaption class="stall-plate-caption" role="status">
+          <span class="stall-plate-dot" aria-hidden="true"></span>
+          <span class="stall-plate-text">菌菇灯待机</span>
+        </figcaption>
+      </figure>
+    `
+      : "";
+
   const sheet = document.getElementById("detailSheet");
   sheet.innerHTML = `
     <div class="dialog-head">
@@ -329,6 +397,8 @@ function openStallDetail(stallId) {
       </div>
     </div>
 
+    ${mushroomPlateHtml}
+
     <p class="stall-story">${escapeHtml(s.story)}</p>
 
     <div class="guide-note">
@@ -351,7 +421,22 @@ function openStallDetail(stallId) {
   `;
 
   document.getElementById("closeDetailBtn").onclick = () => closeDialog("detailDialog");
-  document.getElementById("payRiceBtn").onclick = () => lightStallWithRice(s.id);
+  const payButton = document.getElementById("payRiceBtn");
+  payButton.disabled = pendingRice.has(s.id);
+  payButton.onclick = async () => {
+    if (pendingRice.has(s.id)) return;
+    pendingRice.add(s.id);
+    payButton.disabled = true;
+    try {
+      await lightStallWithRice(s.id);
+    } finally {
+      pendingRice.delete(s.id);
+      const currentPayBtn = document.getElementById("payRiceBtn");
+      if (currentPayBtn && state.selectedStallId === s.id) {
+        currentPayBtn.disabled = false;
+      }
+    }
+  };
   document.getElementById("shareStallBtn").onclick = () => openShareModal(s.id);
   document.getElementById("favStallBtn").onclick = () => {
     if (state.favorites.has(s.id)) {
@@ -383,15 +468,6 @@ async function lightStallWithRice(stallId) {
     stall.walletMode === "vendor_direct" || stall.walletMode === "env_fallback";
 
   if (!canUseRealCheckout) {
-    await closeDialog("detailDialog");
-    mapRenderer?.triggerRiceFlight(stallId, {
-      fromTop: state.riceBag > 0,
-      label: "+3 点亮风灯",
-    });
-    if (state.riceBag > 0) {
-      state.riceBag = Math.max(0, state.riceBag - 1);
-      saveUserLocal();
-    }
     const data = await postStateAction({
       action: "demo_light_stall",
       stallId,
@@ -399,6 +475,20 @@ async function lightStallWithRice(stallId) {
       userName: state.userName,
     });
     if (data?.ok) {
+      const hadRice = state.riceBag > 0;
+      if (hadRice) {
+        state.riceBag = Math.max(0, state.riceBag - 1);
+        saveUserLocal();
+        updateHeaderWallet(false);
+      }
+      if (stallId !== MUSHROOM_STALL_ID && state.selectedStallId === stallId) {
+        await closeDialog("detailDialog");
+      }
+      mapRenderer?.triggerRiceFlight(stallId, {
+        fromTop: hadRice,
+        label: "+3 点亮风灯",
+      });
+      renderFieldLamps();
       showToast(`已为「${stall.name}」送出稻米点亮风灯（绑定 xjdao.net 密钥后可跳转真实收银台）`);
     }
     return;
@@ -986,6 +1076,9 @@ async function fetchServerState(isInitial = false) {
 
 function applyServerSnapshot(data, isInitial = false) {
   if (!data) return;
+  if (typeof data.serverNow === "number") {
+    state.clockOffsetMs = Date.now() - data.serverNow;
+  }
   if (Array.isArray(data.boothSlots) && data.boothSlots.length) state.boothSlots = data.boothSlots;
   if (Array.isArray(data.stalls)) state.stalls = data.stalls;
   if (Array.isArray(data.tasks)) state.tasks = data.tasks;
@@ -1251,6 +1344,9 @@ async function init() {
         `支付成功，已点亮「${s?.name || litStall}」（${destMsg}${txId ? ` · 交易号 ${txId.slice(0, 8)}…` : ""}）`
       );
     }, 350);
+    window.history.replaceState({}, "", "/");
+  } else if (riceStatus === "verification_failed") {
+    showToast("xjdao.net 支付核验未通过，请重新尝试或联系现场志愿者");
     window.history.replaceState({}, "", "/");
   } else if (riceStatus && riceStatus !== "succeeded") {
     showToast(`xjdao.net 支付回跳状态：${riceStatus}`);

@@ -102,7 +102,7 @@ const DEFAULT_STALLS = [
     ownerName: "阿禾",
     did: "@bangbang.xjdao.net",
     story: "摊头挂着牛皮纸手绘「本摊位支持稻米兑换 · 乡建DAO」牌匾，带来生态丝瓜络清洁刷、古法菜籽油与乡村风物。",
-    aiPitch: "主演示 A01 摊位（硬件语音脉冲已绑定）！现场支持扫稻米下单与点赞播报「有人给我们点赞啦」。",
+    aiPitch: "帮帮乡味生活馆精选生态丝瓜络、古法小榨菜籽油与农家水豆豉酱，欢迎逛摊选购或点亮喜欢支持摊主。",
     goods: [
       { id: "puhan-loofah", name: "天然老熟丝瓜络清洁刷", spec: "无漂白 2 个装", price: 3 },
       { id: "puhan-oil", name: "古法物理压榨小榨菜籽油", spec: "500ml 玻璃瓶", price: 12 },
@@ -465,6 +465,143 @@ const DEFAULT_TASKS = [
   },
 ];
 
+// 互助任务自动补给池：每当有任务被接走，已完成任务自动沉底，并从这里补充新的待接任务（避免演示时任务耗尽无 🌾 可赚）
+const REPLENISH_TASK_POOL = [
+  {
+    stallId: "stall-sugar",
+    stallName: "喜洲古法红糖铺",
+    stallIcon: "🍯",
+    title: "帮忙把一箱刚切块封装好的古法红糖搬到遮阳棚下",
+    reward: 5,
+    perk: "现熬大理玫瑰红糖姜茶免费喝一杯",
+    tag: "现场搭把手",
+  },
+  {
+    stallId: "stall-mumu",
+    stallName: "穆亩 MUMU 农场",
+    stallIcon: "🌽",
+    title: "替摊主看摊 8 分钟，去后厨续蒸一锅沙漠甜糯玉米",
+    reward: 5,
+    perk: "出锅趁热赠一根现蒸甜糯玉米",
+    tag: "临时看摊",
+  },
+  {
+    stallId: "stall-seed",
+    stallName: "老种子交换驿站",
+    stallIcon: "🌱",
+    title: "帮忙用牛皮纸笔给春播番茄老种子袋写手绘标签",
+    reward: 4,
+    perk: "赠一包农家自留老品种番茄种子",
+    tag: "手艺互助",
+  },
+  {
+    stallId: "stall-pottery",
+    stallName: "瓦猫柴烧土陶坊",
+    stallIcon: "🏺",
+    title: "帮忙整理打包柴烧茶杯的稻草防震垫并摆上展桌",
+    reward: 6,
+    perk: "现场体验亲手捏一只迷你小陶铃",
+    tag: "器物布展",
+  },
+  {
+    stallId: "stall-rice-hub",
+    stallName: "乡建稻米兑换驿站",
+    stallIcon: "🌾",
+    title: "给刚到市集的新朋友指路并介绍如何逛摊互助",
+    reward: 4,
+    perk: "赠《苍洱赶集》手绘风物贴纸一套",
+    tag: "市集向导",
+  },
+  {
+    stallId: "stall-coffee",
+    stallName: "高黎贡小粒手冲车",
+    stallIcon: "☕",
+    title: "帮忙去山泉接水点提一壶手冲热水回到咖啡车",
+    reward: 5,
+    perk: "回请一杯蜜处理铁皮卡手冲",
+    tag: "现场搭把手",
+  },
+  {
+    stallId: "stall-puhan",
+    stallName: "帮帮乡味生活馆",
+    stallIcon: "🌾",
+    title: "帮忙把菜籽油与生态丝瓜络按高低摆进木框展架",
+    reward: 4,
+    perk: "赠天然老熟丝瓜络随身清洁块一块",
+    tag: "摊头整理",
+  },
+  {
+    stallId: "stall-tea",
+    stallName: "山野古树茶寮",
+    stallIcon: "🍵",
+    title: "帮忙照看炭火陶罐烤茶 5 分钟，摊主去拿新茶饼",
+    reward: 5,
+    perk: "请喝头道景迈山林下古树烤茶",
+    tag: "以茶会友",
+  },
+  {
+    stallId: "stall-mushroom",
+    stallName: "苍山菌菇实验室",
+    stallIcon: "🍄",
+    title: "帮忙用细雾喷壶给展示架上的生态平菇菌包补水",
+    reward: 4,
+    perk: "送苍山风干野生茶树菇试吃小包",
+    tag: "生态照护",
+  },
+  {
+    stallId: "stall-dye",
+    stallName: "草木蓝染工坊",
+    stallIcon: "🧵",
+    title: "帮忙把刚漂洗好的板蓝根方巾挂到向阳麻绳上晾晒",
+    reward: 5,
+    perk: "赠周城植物蓝染碎布小香囊一只",
+    tag: "手作共创",
+  },
+];
+
+let taskReplenishCursor = 0;
+
+function ensureOpenTasksAndOrder(minOpen = 5) {
+  if (!Array.isArray(globalStore.tasks)) globalStore.tasks = [];
+  const openTasks = globalStore.tasks.filter((t) => t.status === "open");
+  const doneTasks = globalStore.tasks.filter((t) => t.status !== "open");
+  const existingOpenTitles = new Set(openTasks.map((t) => t.title));
+  const added = [];
+
+  let guard = 0;
+  while (openTasks.length < minOpen && guard < REPLENISH_TASK_POOL.length * 2) {
+    const tpl = REPLENISH_TASK_POOL[taskReplenishCursor % REPLENISH_TASK_POOL.length];
+    taskReplenishCursor += 1;
+    guard += 1;
+    if (existingOpenTitles.has(tpl.title) && guard < REPLENISH_TASK_POOL.length) {
+      continue;
+    }
+    const stall = findRawStall(tpl.stallId);
+    const fresh = {
+      id: `task-auto-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      stallId: stall?.id || tpl.stallId,
+      targetStallId: null,
+      stallName: stall?.name || tpl.stallName,
+      stallIcon: stall?.icon || tpl.stallIcon || "🌾",
+      title: tpl.title,
+      reward: tpl.reward,
+      perk: tpl.perk,
+      tag: tpl.tag,
+      status: "open",
+      acceptedBy: null,
+      createdAt: Date.now(),
+    };
+    openTasks.push(fresh);
+    existingOpenTitles.add(fresh.title);
+    added.push(fresh);
+  }
+
+  // 未接任务始终置顶，已完成任务保留并自动沉底（按完成时间倒序，最多保留 20 条已完成）
+  doneTasks.sort((a, b) => (b.acceptedAt || b.createdAt || 0) - (a.acceptedAt || a.createdAt || 0));
+  globalStore.tasks = [...openTasks, ...doneTasks.slice(0, 20)];
+  return added;
+}
+
 const DEFAULT_FLOWS = [
   {
     id: "flow-init-1",
@@ -672,7 +809,8 @@ export async function ensureHydrated() {
       }
     } catch {}
   }
-  if (catalogDrifted) {
+  const replenished = ensureOpenTasksAndOrder(5);
+  if (catalogDrifted || replenished.length > 0) {
     await persistStore();
   }
   return globalStore;
@@ -942,6 +1080,22 @@ export function acceptTask(taskId, userName = "赶集伙伴") {
     createdAt: Date.now(),
   };
   globalStore.flows.unshift(flow);
+  // 已完成任务不消失，自动沉底，并立即补充新任务保证随时可接
+  const addedTasks = ensureOpenTasksAndOrder(5);
+  if (addedTasks.length) {
+    const newest = addedTasks[0];
+    globalStore.broadcasts.unshift({
+      id: "bc-" + newest.id,
+      stallId: newest.stallId,
+      stallName: newest.stallName,
+      stallIcon: newest.stallIcon || "🌾",
+      taskId: newest.id,
+      title: newest.title,
+      reward: newest.reward,
+      createdAt: newest.createdAt,
+    });
+    globalStore.broadcasts = globalStore.broadcasts.slice(0, 12);
+  }
   return { task, flow, reward: task.reward };
 }
 
@@ -997,7 +1151,7 @@ export function likeStallRecord(stallId, actor = "赶集伙伴") {
     fromStallId: stall.id,
     toStallId: null,
     actor: `${String(actor || "赶集伙伴").trim().slice(0, 24)} → ${stall.name}`,
-    summary: "线上点赞支持，摊头麦克风已播报",
+    summary: "线上点赞支持摊位",
     rice: 0,
     type: "online_like",
     createdAt: Date.now(),

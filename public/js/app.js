@@ -150,16 +150,6 @@ function getVoiceActiveStallIds() {
 }
 
 function renderHardwareVoiceFeedback() {
-  const plate = document.getElementById("stallPlate");
-  if (plate) {
-    const active = getVoiceFeedbackRemainingMs(plate.dataset.stall) > 0;
-    plate.classList.toggle("has-voice-feedback", active);
-    const caption = plate.querySelector(".stall-plate-text");
-    if (caption) {
-      caption.textContent = active ? "线下已语音播报：有人给我们点赞啦" : "";
-    }
-  }
-
   clearTimeout(voiceFeedbackTimer);
   const remainings = state.stalls
     .map((s) => getVoiceFeedbackRemainingMs(s.id))
@@ -795,10 +785,6 @@ function openStallDetail(stallId) {
     ? `
       <figure class="stall-plate" id="stallPlate" data-stall="${escapeHtml(s.id)}">
         <img class="stall-plate-img" src="${escapeHtml(s.photo)}" alt="${escapeHtml(s.name)} 风物照片" fetchpriority="low" />
-        <figcaption class="stall-voice-caption" role="status">
-          ${ico("megaphone", "ico-xs")}
-          <span class="stall-plate-text"></span>
-        </figcaption>
       </figure>
     `
       : "";
@@ -818,7 +804,7 @@ function openStallDetail(stallId) {
         </div>
       </div>
       <div class="dialog-head-actions">
-        <button type="button" class="like-heart-btn ${isLiked ? "liked" : ""}" id="likeStallBtn" aria-label="${isLiked ? "已点赞支持" : "点赞支持摊位"}" aria-pressed="${isLiked}" title="点赞支持（同步线下语音播报）">
+        <button type="button" class="like-heart-btn ${isLiked ? "liked" : ""}" id="likeStallBtn" aria-label="${isLiked ? "取消点赞" : "点赞支持"}" aria-pressed="${isLiked}" title="${isLiked ? "已点赞，点击可取消" : "点赞支持"}">
           ${ico(isLiked ? "heart-filled" : "heart")}
         </button>
         <button type="button" class="fav-star-btn ${isFav ? "active" : ""}" id="favStallBtn" aria-label="${isFav ? "取消收藏摊位" : "收藏摊位"}" aria-pressed="${isFav}" title="${isFav ? "已收藏，点击取消" : "收藏摊位"}">
@@ -1096,12 +1082,12 @@ function syncLikeHeartButton(stallId) {
   const liked = state.likedStalls.has(stallId);
   btn.classList.toggle("liked", liked);
   btn.setAttribute("aria-pressed", String(liked));
-  btn.setAttribute("aria-label", liked ? "取消点赞" : "支持 1 🌾 点赞");
-  btn.title = liked ? "已点赞，点击可取消" : "支付 1 🌾 点赞支持（同步线下语音播报）";
+  btn.setAttribute("aria-label", liked ? "取消点赞" : "点赞支持");
+  btn.title = liked ? "已点赞，点击可取消" : "点赞支持";
   btn.innerHTML = ico(liked ? "heart-filled" : "heart");
 }
 
-// 点赞防刷与取消：未点赞时弹出 1 🌾 二维码支付确认；已点赞时再点可取消点赞
+// 点赞与取消：未点赞时弹出 1 🌾 二维码确认；已点赞时再点可取消
 async function handleHeartLikeToggle(stallId) {
   if (state.likedStalls.has(stallId)) {
     await unlikeStall(stallId);
@@ -1115,14 +1101,14 @@ async function openLikePayModal(stallId) {
   if (!stall) return;
   pendingLikeStallId = stallId;
 
-  const subEl = document.getElementById("likePaySubtitle");
+  const titleEl = document.getElementById("likePayDialogTitle");
   const qrHint = document.getElementById("likeQrHint");
   const demoBtn = document.getElementById("confirmDemoLikeBtn");
   const realLink = document.getElementById("openRealLikeCheckoutLink");
   const qrCanvas = document.getElementById("likeQrCanvas");
 
-  if (subEl) {
-    subEl.textContent = `为「${stall.name}」支持 1 🌾（防止刷热度），并触发摊头播报「有人给我们点赞啦」`;
+  if (titleEl) {
+    titleEl.textContent = `为「${stall.name}」支持 1 🌾`;
   }
   if (demoBtn) {
     demoBtn.innerHTML = `<span>使用体验余额 1 🌾 确认点赞（余 ${state.riceBag} 🌾）</span>`;
@@ -1212,7 +1198,7 @@ async function likeStall(stallId) {
     if (pos) mapRenderer?.addRipple(pos.x, pos.y, "#c98b2d");
     mapRenderer?.triggerRiceFlight(stallId, { fromTop: true, count: 3, label: "点赞 +1 🌾" });
     renderHardwareVoiceFeedback();
-    showToast(`已付 1 🌾 点赞「${stall.name}」，硬件已播报「有人给我们点赞啦」`);
+    showToast(`已支持 1 🌾 点亮「${stall.name}」`);
   }
 }
 
@@ -1685,7 +1671,12 @@ function renderTaskModalContent() {
     return;
   }
 
-  container.innerHTML = state.tasks
+  const orderedTasks = [
+    ...state.tasks.filter((t) => t.status === "open"),
+    ...state.tasks.filter((t) => t.status !== "open"),
+  ];
+
+  container.innerHTML = orderedTasks
     .map((t) => {
       const isOpen = t.status === "open";
       const iconName = resolveStallIconName(t.stallId || "");

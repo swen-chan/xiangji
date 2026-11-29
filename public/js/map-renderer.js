@@ -1,23 +1,23 @@
-// 乡集 · 双尺度活舆图渲染引擎（HTML5 Canvas 2D + DOM 展位层实时同步）
-// 1. 市集展位图（微观场地尺度）：两纵两横青石板主街 + 4×3 标准棉麻木棚展位格 (A01~C04) + 院落林木
+// 乡集 · 双尺度活舆图渲染引擎（HTML5 Canvas 2D + DOM 摊位风灯层实时同步）
+// 1. 苍洱市集图（微观山海尺度）：苍山十九峰等高线、飘动玉带云、茶马古道溪径与洱海烟波
 // 2. 乡建溯源图（宏观地理尺度）：全国乡建公社跨越山海汇聚大理的迁徙流光弧线
-// 3. 摊位自身余温光晕衰减、摊际互助流转脉络、投米入灯粒子涟漪与缘分盲盒聚光灯
+// 3. 摊位火苗热度缩放、摊际互助流转脉络、投米入灯粒子涟漪与缘分盲盒聚光灯
 
 import { ico, resolveStallIconName } from "./icons.js";
 
 export const DEFAULT_BOOTH_SLOTS = [
-  { boothId: "A01", x: 18.5, y: 22.0 },
-  { boothId: "A02", x: 42.5, y: 22.0 },
-  { boothId: "A03", x: 57.5, y: 22.0 },
-  { boothId: "A04", x: 81.5, y: 22.0 },
-  { boothId: "B01", x: 18.5, y: 49.0 },
-  { boothId: "B02", x: 42.5, y: 49.0 },
-  { boothId: "B03", x: 57.5, y: 49.0 },
-  { boothId: "B04", x: 81.5, y: 49.0 },
-  { boothId: "C01", x: 18.5, y: 75.5 },
-  { boothId: "C02", x: 42.5, y: 75.5 },
-  { boothId: "C03", x: 57.5, y: 75.5 },
-  { boothId: "C04", x: 81.5, y: 75.5 },
+  { boothId: "A01", x: 24.0, y: 40.0 },
+  { boothId: "A02", x: 36.0, y: 25.0 },
+  { boothId: "A03", x: 78.0, y: 29.0 },
+  { boothId: "A04", x: 86.0, y: 42.0 },
+  { boothId: "B01", x: 15.0, y: 55.0 },
+  { boothId: "B02", x: 49.0, y: 31.0 },
+  { boothId: "B03", x: 56.0, y: 48.0 },
+  { boothId: "B04", x: 72.0, y: 51.0 },
+  { boothId: "C01", x: 36.0, y: 66.0 },
+  { boothId: "C02", x: 21.0, y: 71.0 },
+  { boothId: "C03", x: 61.0, y: 71.0 },
+  { boothId: "C04", x: 83.0, y: 66.0 },
 ];
 
 function lerp(a, b, t) {
@@ -26,17 +26,6 @@ function lerp(a, b, t) {
 
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
-}
-
-function roundRectPath(ctx, x, y, w, h, r) {
-  const rr = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + rr, y);
-  ctx.arcTo(x + w, y, x + w, y + h, rr);
-  ctx.arcTo(x + w, y + h, x, y + h, rr);
-  ctx.arcTo(x, y + h, x, y, rr);
-  ctx.arcTo(x, y, x + w, y, rr);
-  ctx.closePath();
 }
 
 // 计算某摊位在「全国乡建溯源视图」中的归一化坐标 (0~100%)
@@ -81,7 +70,6 @@ export class CangErMapRenderer {
 
     this.pointer = { x: 0.5, y: 0.5, targetX: 0.5, targetY: 0.5 };
     this.pinElements = new Map();
-    this.emptySlotElements = new Map();
 
     // 纸面轻柔漂浮的麦芒微粒
     this.ambientParticles = Array.from({ length: 24 }, (_, i) => ({
@@ -264,42 +252,6 @@ export class CangErMapRenderer {
       el.style.left = `${pos.x.toFixed(1)}px`;
       el.style.top = `${pos.y.toFixed(1)}px`;
     });
-
-    // 同步未入驻的空闲固定展位交互热区（点击空展位直接弹出该展位的扫码入驻码）
-    const occupiedBooths = new Set(
-      (this.allStalls.length ? this.allStalls : this.stalls)
-        .map((s) => s.boothId)
-        .filter(Boolean)
-    );
-    const vacantSlots = this.boothSlots.filter((b) => !occupiedBooths.has(b.boothId));
-    const vacantIds = new Set(vacantSlots.map((b) => b.boothId));
-
-    for (const [bId, el] of this.emptySlotElements.entries()) {
-      if (!vacantIds.has(bId)) {
-        el.remove();
-        this.emptySlotElements.delete(bId);
-      }
-    }
-
-    vacantSlots.forEach((slot) => {
-      let el = this.emptySlotElements.get(slot.boothId);
-      if (!el) {
-        el = document.createElement("button");
-        el.type = "button";
-        el.className = "empty-booth-pin";
-        el.innerHTML = `
-          <span class="empty-booth-code">${slot.boothId}</span>
-          <span class="empty-booth-txt">+ 虚位待入驻</span>
-        `;
-        el.title = `点击生成 ${slot.boothId} 展位专属入驻二维码`;
-        el.addEventListener("click", (ev) => {
-          ev.stopPropagation();
-          this.onSelectEmptyBooth?.(slot.boothId);
-        });
-        this.pinsContainer.appendChild(el);
-        this.emptySlotElements.set(slot.boothId, el);
-      }
-    });
   }
 
   triggerRiceFlight(stallId, options = {}) {
@@ -447,29 +399,18 @@ export class CangErMapRenderer {
       if (sub) sub.textContent = this.morphT > 0.55 ? s.originLabel || s.node : "";
     });
 
-    // 更新空闲展位热区位置（切换到全国溯源视图时平滑隐藏）
-    for (const [bId, el] of this.emptySlotElements.entries()) {
-      const slot = this.boothSlots.find((b) => b.boothId === bId);
-      if (!slot) continue;
-      el.style.left = `${((slot.x / 100) * w + dx).toFixed(1)}px`;
-      el.style.top = `${((slot.y / 100) * h + dy).toFixed(1)}px`;
-      const vis = clamp(1 - this.morphT * 2.2, 0, 1);
-      el.style.opacity = vis.toFixed(2);
-      el.style.pointerEvents = vis > 0.5 ? "auto" : "none";
-    }
-
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
 
-    // 温润宣纸院落底色
-    ctx.fillStyle = "#e8efe3";
+    // 温润宣纸昼景底色（不随余温滑块变暗）
+    ctx.fillStyle = "#f6f3ea";
     ctx.fillRect(0, 0, w, h);
 
-    // 1A. 集市展位平面图（两纵两横步道 + 4×3 标准展位格）
+    // 1A. 苍山洱海山川田野舆图
     if (this.morphT < 0.99) {
       ctx.save();
       ctx.globalAlpha = 1 - this.morphT;
-      this._drawMarketFairground(ctx, w, h, time, dx, dy);
+      this._drawCangErTerrain(ctx, w, h, time, dx, dy);
       ctx.restore();
     }
 
@@ -524,240 +465,224 @@ export class CangErMapRenderer {
     ctx.restore();
   }
 
-  _drawMarketFairground(ctx, w, h, time, dx, dy) {
-    const padX = Math.max(14, w * 0.036);
-    const padTop = 18;
-    const padBot = w < 680 ? 98 : 52;
-    const courtX = padX + dx * 0.6;
-    const courtY = padTop + dy * 0.6;
-    const courtW = w - padX * 2;
-    const courtH = h - padTop - padBot;
+  _drawCangErTerrain(ctx, w, h, time, dx, dy) {
+    const mx = dx * 0.45;
+    const my = dy * 0.35;
 
-    // 集市主院落地面（温润夯土宣纸色）
-    ctx.fillStyle = "#f7f4ea";
-    roundRectPath(ctx, courtX, courtY, courtW, courtH, 16);
-    ctx.fill();
-    ctx.strokeStyle = "#c9c5b4";
-    ctx.lineWidth = 1.8;
+    // 1. 苍山十九峰三重远山轮廓（顶部约 28%，淡青黛叠加宣纸质感）
+    const ridges = [
+      {
+        baseY: h * 0.145,
+        amp: h * 0.045,
+        freq: 2.2,
+        phase: 0.4,
+        fill: "rgba(155, 178, 161, 0.44)",
+        stroke: "rgba(92, 122, 102, 0.24)",
+        pxScale: 0.4,
+      },
+      {
+        baseY: h * 0.195,
+        amp: h * 0.036,
+        freq: 2.7,
+        phase: 1.5,
+        fill: "rgba(176, 196, 179, 0.36)",
+        stroke: "rgba(92, 122, 102, 0.2)",
+        pxScale: 0.65,
+      },
+      {
+        baseY: h * 0.245,
+        amp: h * 0.026,
+        freq: 3.1,
+        phase: 2.6,
+        fill: "rgba(198, 214, 199, 0.3)",
+        stroke: "rgba(92, 122, 102, 0.16)",
+        pxScale: 0.9,
+      },
+    ];
+
+    ridges.forEach((rg) => {
+      const rxOff = mx * rg.pxScale;
+      const ryOff = my * rg.pxScale;
+      ctx.beginPath();
+      ctx.moveTo(-24, 0);
+      ctx.lineTo(w + 24, 0);
+      for (let x = w + 24; x >= -24; x -= 18) {
+        const nx = x / w;
+        const crest =
+          Math.sin(nx * Math.PI * rg.freq + rg.phase) * rg.amp +
+          Math.cos(nx * Math.PI * (rg.freq + 1.4) + rg.phase * 0.7) * (rg.amp * 0.42);
+        ctx.lineTo(x, rg.baseY + crest + ryOff);
+      }
+      ctx.closePath();
+      ctx.fillStyle = rg.fill;
+      ctx.fill();
+
+      ctx.beginPath();
+      for (let x = -24; x <= w + 24; x += 18) {
+        const nx = x / w;
+        const crest =
+          Math.sin(nx * Math.PI * rg.freq + rg.phase) * rg.amp +
+          Math.cos(nx * Math.PI * (rg.freq + 1.4) + rg.phase * 0.7) * (rg.amp * 0.42);
+        const y = rg.baseY + crest + ryOff;
+        if (x === -24) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = rg.stroke;
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+    });
+
+    // 2. 飘动玉带云
+    const clouds = [
+      { xRatio: 0.26, yRatio: 0.14, rx: w * 0.19, ry: 12, speed: 0.25 },
+      { xRatio: 0.62, yRatio: 0.175, rx: w * 0.22, ry: 13, speed: 0.2 },
+      { xRatio: 0.45, yRatio: 0.11, rx: w * 0.14, ry: 9, speed: 0.3 },
+    ];
+    clouds.forEach((c, idx) => {
+      const drift = Math.sin(time * c.speed + idx * 1.9) * 18;
+      const cx = w * c.xRatio + drift + mx * 0.7;
+      const cy = h * c.yRatio + my * 0.5;
+      ctx.fillStyle = "rgba(253, 251, 244, 0.56)";
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, c.rx, c.ry, -0.02, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // 3. 茶马古道与苍山溪径（横贯田野的蜿蜒石径 + 南北漫行小径）
+    ctx.save();
+    ctx.lineCap = "round";
+
+    // 主茶马古道弧线
+    ctx.strokeStyle = "rgba(182, 174, 152, 0.52)";
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.08 + dx * 0.6, h * 0.62 + dy * 0.6);
+    ctx.bezierCurveTo(
+      w * 0.32 + dx * 0.7,
+      h * 0.54 + dy * 0.7,
+      w * 0.62 + dx * 0.7,
+      h * 0.58 + dy * 0.7,
+      w * 0.88 + dx * 0.6,
+      h * 0.54 + dy * 0.6
+    );
     ctx.stroke();
 
-    // 内嵌木栈围栏细线
-    ctx.strokeStyle = "rgba(125, 145, 126, 0.25)";
-    ctx.lineWidth = 1;
-    ctx.setLineDash([8, 5]);
-    roundRectPath(ctx, courtX + 6, courtY + 6, courtW - 12, courtH - 12, 12);
+    ctx.strokeStyle = "rgba(132, 126, 108, 0.36)";
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([7, 8]);
+    ctx.beginPath();
+    ctx.moveTo(w * 0.08 + dx * 0.6, h * 0.62 + dy * 0.6);
+    ctx.bezierCurveTo(
+      w * 0.32 + dx * 0.7,
+      h * 0.54 + dy * 0.7,
+      w * 0.62 + dx * 0.7,
+      h * 0.58 + dy * 0.7,
+      w * 0.88 + dx * 0.6,
+      h * 0.54 + dy * 0.6
+    );
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // ====== 两纵两横青石板主干步道 ======
-    const vRoad1X = w * 0.305 + dx;
-    const vRoad2X = w * 0.695 + dx;
-    const hRoad1Y = h * 0.355 + dy;
-    const hRoad2Y = h * 0.625 + dy;
-    const vRoadW = Math.max(44, w * 0.062);
-    const hRoadH = Math.max(36, h * 0.078);
-
-    ctx.fillStyle = "#e7e2d2";
-    ctx.fillRect(courtX + 2, hRoad1Y - hRoadH / 2, courtW - 4, hRoadH);
-    ctx.fillRect(courtX + 2, hRoad2Y - hRoadH / 2, courtW - 4, hRoadH);
-    ctx.fillRect(vRoad1X - vRoadW / 2, courtY + 2, vRoadW, courtH - 4);
-    ctx.fillRect(vRoad2X - vRoadW / 2, courtY + 2, vRoadW, courtH - 4);
-
-    // 中轴窄步道
-    const midAisleX = w * 0.5 + dx;
-    ctx.fillStyle = "#ede9db";
-    ctx.fillRect(midAisleX - 9, courtY + 2, 18, courtH - 4);
-
-    // 步道青石板路缘边线与石砖缝肌理
-    ctx.strokeStyle = "rgba(166, 160, 140, 0.48)";
-    ctx.lineWidth = 1;
-    for (const ry of [hRoad1Y, hRoad2Y]) {
-      ctx.beginPath();
-      ctx.moveTo(courtX + 6, ry - hRoadH / 2);
-      ctx.lineTo(courtX + courtW - 6, ry - hRoadH / 2);
-      ctx.moveTo(courtX + 6, ry + hRoadH / 2);
-      ctx.lineTo(courtX + courtW - 6, ry + hRoadH / 2);
-      ctx.stroke();
-
-      ctx.save();
-      ctx.strokeStyle = "rgba(138, 134, 116, 0.3)";
-      ctx.setLineDash([6, 8]);
-      ctx.beginPath();
-      ctx.moveTo(courtX + 18, ry);
-      ctx.lineTo(courtX + courtW - 18, ry);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    for (const rx of [vRoad1X, vRoad2X]) {
-      ctx.beginPath();
-      ctx.moveTo(rx - vRoadW / 2, courtY + 6);
-      ctx.lineTo(rx - vRoadW / 2, courtY + courtH - 6);
-      ctx.moveTo(rx + vRoadW / 2, courtY + 6);
-      ctx.lineTo(rx + vRoadW / 2, courtY + courtH - 6);
-      ctx.stroke();
-
-      ctx.save();
-      ctx.strokeStyle = "rgba(138, 134, 116, 0.3)";
-      ctx.setLineDash([6, 8]);
-      ctx.beginPath();
-      ctx.moveTo(rx, courtY + 20);
-      ctx.lineTo(rx, courtY + courtH - 20);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // 四个十字街口圆石灯柱节点
-    const intersections = [
-      [vRoad1X, hRoad1Y],
-      [vRoad2X, hRoad1Y],
-      [vRoad1X, hRoad2Y],
-      [vRoad2X, hRoad2Y],
+    // 山脚流向洱海的婉约田野溪径
+    const trails = [
+      [
+        [0.49, 0.25],
+        [0.45, 0.48],
+        [0.48, 0.65],
+        [0.51, 0.83],
+      ],
+      [
+        [0.74, 0.28],
+        [0.72, 0.47],
+        [0.67, 0.64],
+        [0.63, 0.82],
+      ],
+      [
+        [0.24, 0.32],
+        [0.29, 0.52],
+        [0.34, 0.68],
+        [0.35, 0.83],
+      ],
     ];
-    intersections.forEach(([ix, iy], k) => {
-      ctx.fillStyle = "#dfd9c5";
+    ctx.strokeStyle = "rgba(176, 170, 148, 0.42)";
+    ctx.lineWidth = 4.5;
+    trails.forEach((pts) => {
       ctx.beginPath();
-      ctx.arc(ix, iy, 15, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#c2bba4";
-      ctx.lineWidth = 1.2;
+      ctx.moveTo(pts[0][0] * w + dx * 0.65, pts[0][1] * h + dy * 0.65);
+      ctx.bezierCurveTo(
+        pts[1][0] * w + dx * 0.7,
+        pts[1][1] * h + dy * 0.7,
+        pts[2][0] * w + dx * 0.7,
+        pts[2][1] * h + dy * 0.7,
+        pts[3][0] * w + dx * 0.65,
+        pts[3][1] * h + dy * 0.65
+      );
       ctx.stroke();
-
-      const sway = 0.8 + 0.2 * Math.sin(time * 2.2 + k);
-      ctx.fillStyle = `rgba(212, 158, 66, ${(0.35 * sway).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(ix, iy, 6.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#b8822e";
-      ctx.beginPath();
-      ctx.arc(ix, iy, 2.6, 0, Math.PI * 2);
-      ctx.fill();
     });
-
-    // 街巷名字题刻（宋体石刻感，无杂乱 Emoji）
-    ctx.fillStyle = "rgba(73, 91, 78, 0.82)";
-    ctx.font = '600 11.5px "Noto Serif SC", "Songti SC", serif';
-    ctx.textAlign = "center";
-    ctx.fillText("耕 读 北 街", midAisleX, hRoad1Y + 4);
-    ctx.fillText("百 工 南 街", midAisleX, hRoad2Y + 4);
-
-    ctx.save();
-    ctx.translate(vRoad1X, h * 0.12 + dy);
-    ctx.fillText("苍麓西巷", 0, 0);
     ctx.restore();
 
-    ctx.save();
-    ctx.translate(vRoad2X, h * 0.12 + dy);
-    ctx.fillText("洱风东巷", 0, 0);
-    ctx.restore();
+    // 4. 洱海烟波（底部约 18%，温润青蓝浅湾与轻柔日光微澜）
+    const waterTopY = h * 0.82 + dy * 0.35;
+    const waterGrad = ctx.createLinearGradient(0, waterTopY, 0, h);
+    waterGrad.addColorStop(0, "#c7dae0");
+    waterGrad.addColorStop(1, "#b6cbd3");
 
-    // 北门牌坊匾额与南坪共创席标识（纯几何纹饰 + 宋体题字）
-    ctx.fillStyle = "#355441";
-    roundRectPath(ctx, midAisleX - 64, courtY - 9, 128, 22, 11);
+    ctx.beginPath();
+    ctx.moveTo(-20, h + 10);
+    for (let x = -20; x <= w + 20; x += 22) {
+      const wave =
+        Math.sin(x * 0.012 + time * 0.9) * 4.5 +
+        Math.cos(x * 0.021 - time * 0.55) * 2.5;
+      ctx.lineTo(x, waterTopY + wave);
+    }
+    ctx.lineTo(w + 20, h + 10);
+    ctx.closePath();
+    ctx.fillStyle = waterGrad;
     ctx.fill();
-    ctx.fillStyle = "#fdfaf2";
-    ctx.font = '600 11.5px "Noto Serif SC", "Songti SC", serif';
-    ctx.fillText("乡集北门 · 入口", midAisleX, courtY + 6);
 
-    if (w >= 680) {
-      ctx.fillStyle = "#e1eadf";
-      roundRectPath(ctx, midAisleX - 72, courtY + courtH - 13, 144, 22, 11);
-      ctx.fill();
-      ctx.strokeStyle = "#b7c8b6";
-      ctx.lineWidth = 1;
+    // 柔和岸线浅沙晕边
+    ctx.beginPath();
+    for (let x = -20; x <= w + 20; x += 22) {
+      const wave =
+        Math.sin(x * 0.012 + time * 0.9) * 4.5 +
+        Math.cos(x * 0.021 - time * 0.55) * 2.5;
+      const y = waterTopY + wave;
+      if (x === -20) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = "rgba(253, 250, 240, 0.72)";
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    // 湖面轻柔微风碎金波纹
+    for (let i = 0; i < 16; i++) {
+      const rx = ((i * 97 + Math.sin(time * 0.8 + i) * 14) % Math.max(240, w - 60)) + 30;
+      const ry = waterTopY + 14 + ((i * 23) % Math.max(26, h - waterTopY - 22));
+      const len = 14 + (i % 4) * 7 + Math.sin(time * 1.6 + i) * 4;
+      const alpha = 0.25 + 0.18 * Math.sin(time * 1.8 + i * 0.9);
+      ctx.strokeStyle =
+        i % 3 === 0
+          ? `rgba(246, 224, 166, ${alpha.toFixed(2)})`
+          : `rgba(255, 255, 255, ${(alpha + 0.08).toFixed(2)})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(rx - len / 2, ry);
+      ctx.lineTo(rx + len / 2, ry);
       ctx.stroke();
-      ctx.fillStyle = "#263f30";
-      ctx.fillText("南坪 · 乡建共创席", midAisleX, courtY + courtH + 2);
+    }
+
+    // 5. 雅致宋体山海题刻（无系统 Emoji，避让底部控件区）
+    ctx.fillStyle = "rgba(53, 84, 65, 0.72)";
+    ctx.font = '600 12px "Noto Serif SC", "Songti SC", serif';
+    ctx.textAlign = "left";
+    ctx.fillText("苍山十九峰 · 西北", 20 + mx * 0.4, 26 + my * 0.4);
+
+    if (w >= 540) {
+      ctx.fillStyle = "rgba(42, 74, 84, 0.76)";
+      ctx.textAlign = "right";
+      ctx.fillText("洱海烟波 · 东南", w - 24 + dx * 0.3, h - 62);
     }
     ctx.textAlign = "start";
-
-    // 院角林木树冠几何投影
-    const trees = [
-      [courtX + 18, courtY + 20, 13],
-      [courtX + courtW - 18, courtY + 22, 14],
-      [courtX + 20, courtY + courtH - 20, 14],
-      [courtX + courtW - 20, courtY + courtH - 20, 13],
-      [vRoad1X - vRoadW * 0.72, courtY + 14, 10],
-      [vRoad2X + vRoadW * 0.72, courtY + 14, 10],
-    ];
-    trees.forEach(([tx, ty, tr], idx) => {
-      const breeze = Math.sin(time * 1.2 + idx) * 1.2;
-      ctx.fillStyle = "rgba(116, 152, 122, 0.42)";
-      ctx.beginPath();
-      ctx.arc(tx + breeze, ty + 2, tr, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "rgba(91, 128, 99, 0.52)";
-      ctx.beginPath();
-      ctx.arc(tx - 2 + breeze, ty - 1, tr * 0.72, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
-    // ====== 4列 × 3排 固定博览展位底座与棉麻遮阳顶檐 ======
-    const stallByBooth = new Map();
-    (this.allStalls.length ? this.allStalls : this.stalls).forEach((s) => {
-      if (s.boothId) stallByBooth.set(s.boothId, s);
-    });
-
-    const bw = Math.min(132, w * 0.122);
-    const bh = Math.min(82, h * 0.146);
-
-    this.boothSlots.forEach((slot) => {
-      const cx = (slot.x / 100) * w + dx;
-      const cy = (slot.y / 100) * h + dy;
-      const bx = cx - bw / 2;
-      const by = cy - bh / 2;
-      const occupant = stallByBooth.get(slot.boothId);
-
-      if (occupant) {
-        // 展位底座不随余温变化（热度只体现在火苗大小上）
-        ctx.fillStyle = "rgba(34, 51, 41, 0.06)";
-        roundRectPath(ctx, bx + 2, by + 4, bw, bh, 11);
-        ctx.fill();
-
-        ctx.fillStyle = "#fffdf7";
-        roundRectPath(ctx, bx, by, bw, bh, 11);
-        ctx.fill();
-        ctx.strokeStyle = "#b9c7bc";
-        ctx.lineWidth = 1.3;
-        ctx.stroke();
-
-        const awningH = 14;
-        const catColor =
-          occupant.category === "美食饮品"
-            ? "#c48432"
-            : occupant.category === "手作器物"
-            ? "#537483"
-            : "#4d725b";
-
-        ctx.save();
-        roundRectPath(ctx, bx, by, bw, awningH + 6, 10);
-        ctx.clip();
-        ctx.fillStyle = catColor;
-        ctx.fillRect(bx, by, bw, awningH);
-
-        ctx.fillStyle = "rgba(255, 252, 244, 0.24)";
-        for (let sx = bx + 8; sx < bx + bw; sx += 14) {
-          ctx.fillRect(sx, by, 6, awningH);
-        }
-        ctx.restore();
-
-        ctx.fillStyle = "rgba(255, 253, 248, 0.94)";
-        roundRectPath(ctx, bx + 5, by + 3, 30, 13, 4);
-        ctx.fill();
-        ctx.fillStyle = "#263f30";
-        ctx.font = "bold 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
-        ctx.fillText(slot.boothId, bx + 8, by + 12.5);
-      } else {
-        ctx.fillStyle = "rgba(236, 233, 220, 0.55)";
-        roundRectPath(ctx, bx, by, bw, bh, 11);
-        ctx.fill();
-        ctx.strokeStyle = "rgba(145, 155, 143, 0.62)";
-        ctx.lineWidth = 1.3;
-        ctx.setLineDash([5, 4]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-    });
   }
 
   _drawOriginNetwork(ctx, w, h, time) {

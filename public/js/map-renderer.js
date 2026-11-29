@@ -5,18 +5,18 @@
 import { ico, resolveStallIconName } from "./icons.js";
 
 export const DEFAULT_BOOTH_SLOTS = [
-  { boothId: "A02", x: 42.4, y: 30.4 },
-  { boothId: "A04", x: 41.8, y: 26.2 },
-  { boothId: "A01", x: 45.0, y: 36.2 },
-  { boothId: "B01", x: 48.8, y: 40.5 },
-  { boothId: "C01", x: 43.2, y: 44.8 },
-  { boothId: "B02", x: 47.2, y: 50.2 },
-  { boothId: "B04", x: 43.6, y: 56.5 },
-  { boothId: "B03", x: 47.0, y: 62.6 },
-  { boothId: "A03", x: 49.4, y: 69.2 },
-  { boothId: "C03", x: 47.4, y: 76.2 },
-  { boothId: "C02", x: 53.4, y: 79.6 },
-  { boothId: "C04", x: 55.0, y: 83.2 },
+  { boothId: "A02", x: 36.6, y: 27.5 },
+  { boothId: "A04", x: 36.2, y: 23.2 },
+  { boothId: "A01", x: 40.8, y: 32.8 },
+  { boothId: "B01", x: 37.4, y: 37.8 },
+  { boothId: "C01", x: 39.2, y: 44.2 },
+  { boothId: "B02", x: 38.0, y: 50.8 },
+  { boothId: "B04", x: 40.6, y: 56.8 },
+  { boothId: "B03", x: 44.2, y: 62.5 },
+  { boothId: "A03", x: 47.2, y: 68.5 },
+  { boothId: "C03", x: 44.0, y: 74.2 },
+  { boothId: "C02", x: 49.8, y: 77.2 },
+  { boothId: "C04", x: 51.4, y: 83.2 },
 ];
 
 function lerp(a, b, t) {
@@ -138,7 +138,7 @@ export class CangErMapRenderer {
       return null;
     }
 
-    // 精裁收窄东西两侧多余远山，聚焦左苍山山麓 + 宽阔大理坝子 + 完整洱海与东岸轮廓
+    // 高清 Esri World_Topo_Map (1520×1220) 精裁聚焦：左苍山等高线山麓 + 宽阔大理坝子 + 完整洱海与东岸轮廓
     const natW = image.naturalWidth;
     const natH = image.naturalHeight;
     const portrait = w / h < 1;
@@ -148,17 +148,17 @@ export class CangErMapRenderer {
       // 竖屏：保留约 74% 南北向高，让大理坝子与大半片洱海自然铺满
       scale = Math.max(w / natW, h / (natH * 0.74));
     } else {
-      // 横屏：尽量将画面水平裁至原图 62% 宽（仅留两侧雅致山形），同时守住纵向 64% 高度避免超宽屏裁切南北摊位
-      const tightWScale = w / (natW * 0.62);
-      const safeMaxHScale = h / (natH * 0.64);
-      const minCoverScale = Math.max(w / natW, h / (natH * 0.78));
+      // 横屏：水平裁至约 76% 宽（避开最外缘远山），同时守住纵向 68% 高度避免裁切南北摊位，原生 1:1 清晰度极佳
+      const tightWScale = w / (natW * 0.76);
+      const safeMaxHScale = h / (natH * 0.68);
+      const minCoverScale = Math.max(w / natW, h / (natH * 0.84));
       scale = Math.max(minCoverScale, Math.min(tightWScale, safeMaxHScale));
     }
 
     const sourceW = Math.min(natW, w / scale);
     const sourceH = Math.min(natH, h / scale);
-    const focusX = natW * (portrait ? 0.502 : 0.532) - dx * 1.1;
-    const focusY = natH * 0.522 - dy * 1.1;
+    const focusX = natW * (portrait ? 0.455 : 0.452) - dx * 1.1;
+    const focusY = natH * 0.515 - dy * 1.1;
     const sourceX = clamp(focusX - sourceW / 2, 0, Math.max(0, natW - sourceW));
     const sourceY = clamp(focusY - sourceH / 2, 0, Math.max(0, natH - sourceH));
 
@@ -514,8 +514,8 @@ export class CangErMapRenderer {
         projection.destH
       );
 
-      // 极克制的温润宣纸柔化层，让真实山脉与洱海更具阅读性，同时完全保留真实地形
-      ctx.fillStyle = "rgba(248, 245, 236, 0.10)";
+      // 高清地形图保持原生锐利，仅叠一层极轻的温润暖调与四周微暗角
+      ctx.fillStyle = "rgba(248, 245, 236, 0.06)";
       ctx.fillRect(0, 0, w, h);
 
       const vignette = ctx.createRadialGradient(

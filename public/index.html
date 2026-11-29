@@ -185,6 +185,12 @@
         <h1 id="appTitle" tabindex="-1">乡集</h1>
       </header>
 
+      <!-- 主视角顶部居中浮层：缘分盲盒（不知道逛哪家时随手一抽） -->
+      <button type="button" class="floating-blindbox-btn" id="blindBoxBtn" title="不知道先逛哪家？抽一家今日有缘摊位">
+        <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-lot"></use></svg>
+        <span>缘分盲盒</span>
+      </button>
+
       <!-- 右上角浮层：统一身份登录入口（支持乡建DAO & Semi）+ 单一方框悬浮菜单 -->
       <div class="corner-controls">
         <button type="button" class="square-auth-btn" id="accountBtn">
@@ -232,20 +238,15 @@
 
           <div class="menu-divider" role="separator"></div>
 
-          <button type="button" class="square-menu-item subtle" id="blindBoxBtn">
-            <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-lot"></use></svg>
-            <span class="menu-item-label">缘分盲盒</span>
-          </button>
           <button type="button" class="square-menu-item subtle" id="openShareGlobalBtn">
             <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-megaphone"></use></svg>
             <span class="menu-item-label">发社区动态</span>
           </button>
 
           <div class="menu-footer">
-            <span id="marketStatsSummary">10 个摊位 · 22 件风物</span>
+            <span>余额</span>
             <span class="rice-bag-inline" id="riceBagBadge">
-              <span>体验稻米</span>
-              <strong class="tabular" id="riceBagCount">6 稻米</strong>
+              <strong class="tabular" id="riceBagCount">20 🌾</strong>
             </span>
           </div>
         </nav>
@@ -340,8 +341,8 @@
   <dialog class="modal-dialog" id="onboardDialog" closedby="any" aria-labelledby="onboardDialogTitle">
     <div class="dialog-head">
       <div>
-        <h1 id="onboardDialogTitle">摊主入驻与《乡集》风物海报</h1>
-        <p class="dialog-sub" id="onboardSubHint">填写摊位风物与来源公社，10 秒上架集市展位并生成专属宣纸海报</p>
+        <h1 id="onboardDialogTitle">摊主入驻</h1>
+        <p class="dialog-sub" id="onboardSubHint">一键上架集市展位并生成专属宣纸海报</p>
       </div>
       <button type="button" data-close="onboardDialog">返回地图</button>
     </div>
@@ -353,32 +354,29 @@
           <input id="fName" placeholder="例如：喜洲古法红糖小铺" autofocus />
         </div>
         <div class="form-group">
-          <label for="fBoothId">选定展位号（自动分配空闲展位）</label>
-          <select id="fBoothId"></select>
+          <label for="fOwner">摊主称呼</label>
+          <input id="fOwner" placeholder="例如：阿鹏" />
         </div>
       </div>
 
       <div class="form-row-2">
         <div class="form-group">
-          <label for="fNode">所属乡建节点 / 来源合作社 *</label>
+          <label for="fNode">所属乡建节点 / 来源地 *</label>
           <input id="fNode" placeholder="例如：大理·喜洲生态互助社" />
         </div>
         <div class="form-group">
-          <label for="fOwner">摊主称呼 & 跨越距离（km）</label>
-          <div class="owner-dist-grid">
-            <input id="fOwner" placeholder="称呼：如阿鹏" />
-            <input type="number" id="fDistanceKm" value="35" min="1" max="3500" aria-label="跨越公里数" title="跨越公里数" />
-          </div>
+          <label for="fCat">风物品类</label>
+          <select id="fCat">
+            <option value="生态农产">生态农产</option>
+            <option value="美食饮品">美食饮品</option>
+            <option value="手作器物">手作器物</option>
+          </select>
         </div>
       </div>
 
       <div class="form-group">
-        <label for="fCat">风物品类</label>
-        <select id="fCat">
-          <option value="生态农产">生态农产</option>
-          <option value="美食饮品">美食饮品</option>
-          <option value="手作器物">手作器物</option>
-        </select>
+        <label for="fLocation">所在位置 / 详细地址（选填）</label>
+        <input id="fLocation" placeholder="例如：云南省大理市喜洲镇四方街口（后续支持全国节点地图检索定位）" />
       </div>
 
       <div class="form-group">
@@ -397,15 +395,12 @@
         <div class="form-hint">支持手机相册选图或现场拍照，自动在本地压缩优化。</div>
       </div>
 
-      <div class="form-row-2">
-        <div class="form-group">
-          <label for="fGoodName">主打在售风物（选填，供游客直接下单）</label>
-          <input id="fGoodName" placeholder="例如：喜洲古法红糖块（300g罐装）" />
+      <div class="form-group">
+        <div class="field-head-row" style="margin-bottom:6px;">
+          <label style="margin:0;">在售风物（可添加多件商品）</label>
+          <button type="button" class="text-link-btn" id="addOnboardGoodBtn">+ 添加风物</button>
         </div>
-        <div class="form-group">
-          <label for="fGoodPrice">单价（稻米）</label>
-          <input type="number" id="fGoodPrice" min="1" max="200" value="5" />
-        </div>
+        <div class="onboard-goods-list" id="onboardGoodsList"></div>
       </div>
 
       <div class="form-group">
@@ -420,13 +415,13 @@
         </label>
         <input type="password" id="fPaymentKey" placeholder="粘贴你在 xjdao.net 积分支付应用生成的密钥（仅安全存服务端）" />
         <div class="form-hint">
-          配置指引：登录测试站 <code>https://xjdao.net</code> →「我的 → 积分支付应用」，返回地址填 <code id="returnUrlHint">/rice/return</code>。填好后顾客送的每一粒稻米都 <strong>100% 直达你个人钱包</strong>，不经过平台总账户。
+          配置指引：登录测试站 <code>https://xjdao.net</code> →「我的 → 积分支付应用」，返回地址填 <code id="returnUrlHint">/rice/return</code>。填好后顾客送的每一粒 🌾 都 <strong>100% 直达你个人钱包</strong>，不经过平台总账户。
         </div>
       </div>
 
       <div class="form-group">
-        <label for="fFirstTask">顺手发布第一条摊位互助任务（选填，提交后大屏弹出 3 秒广播）</label>
-        <input id="fFirstTask" placeholder="例如：帮忙看摊 10 分钟去打水 · 酬 4 粒稻米" />
+        <label for="fFirstTask">顺手发布第一条摊位互助任务（选填，提交后大屏弹出广播）</label>
+        <input id="fFirstTask" placeholder="例如：帮忙看摊 10 分钟去打水 · 酬 4 🌾" />
       </div>
 
       <div class="actions-row">
@@ -470,12 +465,41 @@
         </div>
       </div>
       <div id="shareLinkedStallBox" class="linked-stall-line" hidden></div>
+      <div id="shareReauthBox" class="share-notice-box warn" hidden></div>
+      <div id="sharePublishedBox" class="share-notice-box ok" hidden></div>
       <div class="actions-row">
         <button type="button" class="gold" id="confirmShareBtn">
           <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-send"></use></svg>
           <span>发布到乡建DAO社区动态</span>
         </button>
       </div>
+    </div>
+  </dialog>
+
+  <!-- 5b. 点赞防刷：支付 1 🌾 二维码确认弹窗 -->
+  <dialog class="modal-dialog modal-narrow" id="likePayDialog" closedby="any" aria-labelledby="likePayDialogTitle">
+    <div class="dialog-head">
+      <div>
+        <h1 id="likePayDialogTitle">支持 1 🌾 点亮喜欢</h1>
+        <p class="dialog-sub" id="likePaySubtitle">每笔点赞消耗 1 🌾（防止刷热度），并触发摊头播报「有人给我们点赞啦」</p>
+      </div>
+      <button type="button" class="icon-close-btn" data-close="likePayDialog" aria-label="关闭点赞支付窗口" autofocus>
+        <svg class="ico" aria-hidden="true"><use href="#ico-close"></use></svg>
+      </button>
+    </div>
+
+    <div class="qr-standee">
+      <canvas id="likeQrCanvas" width="210" height="210"></canvas>
+      <div class="form-hint" id="likeQrHint">扫码用 1 🌾 支持摊主，或下方使用体验余额快速确认点赞</div>
+    </div>
+
+    <div class="actions-row" style="flex-direction:column;">
+      <button type="button" class="gold" id="confirmDemoLikeBtn">
+        <span>使用体验余额 1 🌾 确认点赞</span>
+      </button>
+      <a class="text-link-btn" id="openRealLikeCheckoutLink" href="#" target="_blank" rel="noopener noreferrer" hidden style="text-align:center;">
+        前往 xjdao.net 收银台真实支付 1 🌾 →
+      </a>
     </div>
   </dialog>
 

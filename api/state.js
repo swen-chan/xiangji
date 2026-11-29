@@ -11,6 +11,7 @@ import {
   getPublicState,
   supportStallRecord,
   likeStallRecord,
+  unlikeStallRecord,
   persistStore,
   readCookie,
   sanitizeStall,
@@ -137,6 +138,22 @@ export default async function handler(req, res) {
       });
     }
 
+    if (action === "unlike_stall") {
+      if (!body.stallId) {
+        return res.status(400).json({ error: "缺少摊位 ID" });
+      }
+      const result = unlikeStallRecord(String(body.stallId));
+      if (!result) {
+        return res.status(404).json({ error: "未找到该摊位" });
+      }
+      await persistStore();
+      return res.status(200).json({
+        ok: true,
+        stall: sanitizeStall(result.stall),
+        state: getPublicState(),
+      });
+    }
+
     if (action === "create_order") {
       const stallId = String(body.stallId || "").trim();
       if (!stallId) {
@@ -223,13 +240,28 @@ export default async function handler(req, res) {
       }
 
       const sess = unsealOrderContext(readCookie(req, "xiangji_session"));
-      const scopes = String(sess?.scope || "").split(/\s+/);
-      const canPublishLive =
-        Boolean(sess?.accessToken) &&
-        Date.now() < Number(sess?.tokenExp || 0) &&
-        scopes.includes("posts:write");
+      const scopes = String(sess?.scope || "").split(/\s+/).filter(Boolean);
+      const hasSession = Boolean(sess?.sub);
+      const tokenAlive = Boolean(sess?.accessToken) && Date.now() < Number(sess?.tokenExp || 0);
+      const hasPostScope = scopes.includes("posts:write");
 
-      if (canPublishLive) {
+      // 已登录 xjdao 但 15 分钟令牌过期或缺少 posts:write 时，明确提示一键重新授权，不再悄悄降级成未发布的本地预览
+      if (hasSession && !tokenAlive) {
+        return res.status(401).json({
+          error: "乡建DAO发帖令牌（15 分钟有效）已过期，点击一键重新授权后即可直接发布到广场",
+          needsReauth: true,
+          reason: "token_expired",
+        });
+      }
+      if (hasSession && !hasPostScope) {
+        return res.status(403).json({
+          error: "当前登录授权未包含发帖权限（posts:write），请在 xjdao.net 确认勾选「发布公开帖子」后重新授权",
+          needsReauth: true,
+          reason: "missing_scope",
+        });
+      }
+
+      if (hasSession && tokenAlive && hasPostScope) {
         const apiOrigin = (
           process.env.XJDAO_API_ORIGIN ||
           process.env.RICE_API_BASE_URL ||
@@ -266,14 +298,19 @@ export default async function handler(req, res) {
 
         const payload = await upstream.json().catch(() => ({}));
         if (upstream.status === 401 || upstream.status === 403) {
-          return res.status(401).json({
-            error: "登录授权已过期或缺少发帖权限，请重新登录乡建DAO",
+          return res.status(upstream.status).json({
+            error:
+              payload?.message ||
+              (upstream.status === 403
+                ? "当前应用或账号缺少 posts:write 发帖权限，请重新授权"
+                : "乡建DAO发帖令牌已失效，请重新授权后重试"),
             needsReauth: true,
+            reason: upstream.status === 403 ? "missing_scope" : "token_expired",
           });
         }
         if (!upstream.ok) {
           return res.status(upstream.status || 502).json({
-            error: payload?.message || payload?.error || "发布到乡建DAO失败，请稍后重试",
+            error: payload?.message || payload?.error || `发布到乡建DAO失败（HTTP ${upstream.status}），请稍后重试`,
           });
         }
 
@@ -288,6 +325,8 @@ export default async function handler(req, res) {
           ok: true,
           mode: "live",
           post,
+          uri: payload?.uri || "",
+          cid: payload?.cid || "",
           postUrl: payload?.post_url || "",
           state: getPublicState(),
         });

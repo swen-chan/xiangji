@@ -66,21 +66,21 @@ export function getSemiOAuthConfig() {
   };
 }
 
-// 苍山（西/左）— 大理坝子（中）— 洱海（东/右）正北向上真实地理坐标
+// 苍山（西/左）— 大理坝子（中）— 洱海（东/右）正北向上高清地形图坐标（Esri World_Topo_Map z=12 精裁版 1520×1220）
 // 全部 10 个初始风物摊位 + 2 个空闲入驻展位均落在苍山脚与洱海西岸之间的大理坝子平地走廊（绝不落入洱海水域或深山）
 export const BOOTH_SLOTS = [
-  { boothId: "A02", x: 42.4, y: 30.4 }, // 喜洲北平坝（避开顶部任务广播条）
-  { boothId: "A04", x: 41.8, y: 26.2 }, // 空闲展位：上关—喜洲北坝
-  { boothId: "A01", x: 45.0, y: 36.2 }, // 喜洲平坝（主演示摊位）
-  { boothId: "B01", x: 48.8, y: 40.5 }, // 喜洲半岛东缘
-  { boothId: "C01", x: 43.2, y: 44.8 }, // 周城—银桥西坝
-  { boothId: "B02", x: 47.2, y: 50.2 }, // 银桥滨海平坝
-  { boothId: "B04", x: 43.6, y: 56.5 }, // 银桥苍山脚坝子
-  { boothId: "B03", x: 47.0, y: 62.6 }, // 湾桥—古城北坝中心
-  { boothId: "A03", x: 49.4, y: 69.2 }, // 才村滨湖平坝
-  { boothId: "C03", x: 47.4, y: 76.2 }, // 大理古城西侧
-  { boothId: "C02", x: 53.4, y: 79.6 }, // 龙龛—海西平坝
-  { boothId: "C04", x: 55.0, y: 83.2 }, // 空闲展位：龙龛南平坝
+  { boothId: "A02", x: 36.6, y: 27.5 }, // 喜洲北平坝（G214/S221 平地）
+  { boothId: "A04", x: 36.2, y: 23.2 }, // 空闲展位：上关南平坝
+  { boothId: "A01", x: 40.8, y: 32.8 }, // 喜洲半岛中心（主演示摊位）
+  { boothId: "B01", x: 37.4, y: 37.8 }, // 喜洲南—周城平坝
+  { boothId: "C01", x: 39.2, y: 44.2 }, // 周城—银桥西坝
+  { boothId: "B02", x: 38.0, y: 50.8 }, // 银桥北平坝
+  { boothId: "B04", x: 40.6, y: 56.8 }, // 银桥—大丽线平坝
+  { boothId: "B03", x: 44.2, y: 62.5 }, // 湾桥—古城北中心
+  { boothId: "A03", x: 47.2, y: 68.5 }, // 才村滨湖平坝
+  { boothId: "C03", x: 44.0, y: 74.2 }, // 大理古城西侧
+  { boothId: "C02", x: 49.8, y: 77.2 }, // 龙龛滨湖平坝
+  { boothId: "C04", x: 51.4, y: 83.2 }, // 空闲展位：龙龛南平坝
 ];
 
 const DEFAULT_STALLS = [
@@ -758,65 +758,92 @@ export function addStall(input) {
     : "生态农产";
   const defaultIcon =
     category === "美食饮品" ? "🍵" : category === "手作器物" ? "🏺" : "🌿";
-  const distanceKm = Math.max(1, Math.min(3500, Number(input.distanceKm) || 120));
+  const rawNode = String(input.node || "大理乡建共创节点").trim().slice(0, 32);
+  const rawLocation = String(input.location || "").trim().slice(0, 48);
+  const distanceKm = Number(input.distanceKm) > 0 ? Math.max(1, Math.min(3500, Number(input.distanceKm))) : 0;
   const distanceText =
     input.distance?.trim() ||
-    (distanceKm <= 35
-      ? `本地节点 · 距离 ${distanceKm} 公里`
-      : `跨越 ${distanceKm.toLocaleString()} 公里来到大理`);
+    (rawLocation
+      ? rawLocation
+      : distanceKm > 0
+      ? distanceKm <= 35
+        ? `本地节点 · 距离 ${distanceKm} 公里`
+        : `跨越 ${distanceKm.toLocaleString()} 公里来到大理`
+      : `来自 ${rawNode}`);
 
-  // 优先分配指定展位号，否则自动落座到下一个空闲标准展位格（4×3 博览展位布局）
+  // 自动分配空闲展位坐标（不再强制要求摊主手选展位号）
   const takenBooths = new Set(globalStore.stalls.map((s) => s.boothId).filter(Boolean));
   const requestedBooth = String(input.boothId || "").trim().toUpperCase();
   let chosenSlot =
-    BOOTH_SLOTS.find((b) => b.boothId === requestedBooth && !takenBooths.has(b.boothId)) ||
+    (requestedBooth && BOOTH_SLOTS.find((b) => b.boothId === requestedBooth && !takenBooths.has(b.boothId))) ||
     BOOTH_SLOTS.find((b) => !takenBooths.has(b.boothId)) ||
     null;
 
   const angleSeed = Math.floor(Math.random() * 340) - 170;
   // 超出 12 个预设展位时，仍沿大理坝子中轴线（北西向南东）分配坐标，绝不落入洱海
-  const fallbackY = 24 + Math.random() * 60;
-  const plainCenterX = 41.4 + ((fallbackY - 20) / 70) * 11.2;
+  const fallbackY = 28 + Math.random() * 50;
+  const plainCenterX = 36.6 + ((fallbackY - 26) / 54) * 12.6;
   const x = chosenSlot
     ? chosenSlot.x
-    : +(plainCenterX + (Math.random() - 0.5) * 2.6).toFixed(1);
+    : +(plainCenterX + (Math.random() - 0.5) * 2.2).toFixed(1);
   const y = chosenSlot
     ? chosenSlot.y
     : +fallbackY.toFixed(1);
-  const boothId = chosenSlot ? chosenSlot.boothId : `D0${globalStore.stalls.length - 11}`;
+  const boothId = chosenSlot ? chosenSlot.boothId : `D0${Math.max(1, globalStore.stalls.length - 11)}`;
 
   const ownerName = (input.ownerName || "新农人").trim().slice(0, 20);
   const slug = id.replace(/[^a-z0-9]/gi, "").slice(-6).toLowerCase();
   const cleanName = String(input.name).trim().slice(0, 28);
-  const rawGoodName = String(input.goodName || "").trim().slice(0, 28);
-  const rawGoodPrice = Math.max(1, Math.min(200, Math.round(Number(input.goodPrice) || 5)));
-  const goods = rawGoodName
-    ? [
-        {
-          id: `${id}-g1`,
-          name: rawGoodName,
-          spec: String(input.goodSpec || "市集直供 1 份").trim().slice(0, 24),
-          price: rawGoodPrice,
-        },
-      ]
-    : [
-        {
-          id: `${id}-g1`,
-          name: `${cleanName}主打风物`,
-          spec: "市集精选 1 份",
-          price: 5,
-        },
-      ];
+
+  // 支持多件在售风物数组（最多 8 件），向下兼容旧版单件 goodName/goodPrice
+  let goods = [];
+  if (Array.isArray(input.goods) && input.goods.length) {
+    goods = input.goods
+      .slice(0, 8)
+      .map((item, idx) => {
+        const gName = String(item?.name || "").trim().slice(0, 28);
+        if (!gName) return null;
+        return {
+          id: `${id}-g${idx + 1}`,
+          name: gName,
+          spec: String(item?.spec || "市集直供 1 份").trim().slice(0, 24),
+          price: Math.max(1, Math.min(200, Math.round(Number(item?.price) || 5))),
+        };
+      })
+      .filter(Boolean);
+  }
+  if (!goods.length) {
+    const rawGoodName = String(input.goodName || "").trim().slice(0, 28);
+    const rawGoodPrice = Math.max(1, Math.min(200, Math.round(Number(input.goodPrice) || 5)));
+    goods = rawGoodName
+      ? [
+          {
+            id: `${id}-g1`,
+            name: rawGoodName,
+            spec: String(input.goodSpec || "市集直供 1 份").trim().slice(0, 24),
+            price: rawGoodPrice,
+          },
+        ]
+      : [
+          {
+            id: `${id}-g1`,
+            name: `${cleanName}主打风物`,
+            spec: "市集精选 1 份",
+            price: 5,
+          },
+        ];
+  }
 
   const stall = {
     id,
     boothId,
     name: cleanName,
-    node: String(input.node || "大理乡建共创节点").trim().slice(0, 32),
+    node: rawNode,
+    location: rawLocation,
     distance: distanceText,
     distanceKm,
     originAngle: angleSeed,
-    originLabel: `${String(input.node || "乡建节点").split("·")[0]} · ${distanceKm}km`,
+    originLabel: rawNode.split("·")[0],
     category,
     icon: (input.icon || defaultIcon).trim().slice(0, 4),
     x,
@@ -978,6 +1005,13 @@ export function likeStallRecord(stallId, actor = "赶集伙伴") {
 
   triggerHardwarePulse(stall.id, { event: "online_like", speech: "有人给我们点赞啦" });
   return { stall, speech: "有人给我们点赞啦" };
+}
+
+export function unlikeStallRecord(stallId) {
+  const stall = findRawStall(stallId);
+  if (!stall) return null;
+  stall.heat = Math.max(1, +(Number(stall.heat || 8) - 1).toFixed(1));
+  return { stall };
 }
 
 export function recordOfflineInteraction(stallId, event = "offline_like", boost) {

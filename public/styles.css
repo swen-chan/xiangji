@@ -254,6 +254,42 @@ body {
   gap: 8px;
 }
 
+/* 主视角顶部居中浮层：缘分盲盒（与刊头、菜单保持一致的宣纸方框美学） */
+.floating-blindbox-btn {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 2px;
+  border: 1px solid rgba(154, 98, 22, 0.48);
+  background: rgba(251, 249, 243, 0.94);
+  backdrop-filter: blur(8px);
+  color: var(--amber-ink);
+  font-family: var(--serif);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  box-shadow: 0 6px 18px rgba(24, 38, 29, 0.1);
+  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.floating-blindbox-btn:hover {
+  background: #fffdf6;
+  border-color: var(--amber);
+  box-shadow: 0 10px 24px rgba(154, 98, 22, 0.18);
+  transform: translateX(-50%) translateY(-1px);
+}
+
+.floating-blindbox-btn:active {
+  transform: translateX(-50%) translateY(0);
+}
+
 .square-auth-btn,
 .square-menu-btn,
 .square-session-box {
@@ -536,15 +572,15 @@ button.soft-gold:hover {
   border-color: #d2b37c;
 }
 
-/* 3 秒自动淡出任务广播胶囊（置于顶部正中，移动端置于角标下方） */
+/* 5.8 秒自动淡出任务广播胶囊（置于顶部缘分盲盒下方，移动端置于角标下方） */
 .task-broadcast-slot {
   position: absolute;
-  top: 18px;
+  top: 66px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 24;
   pointer-events: none;
-  width: min(92%, 520px);
+  width: min(92%, 640px);
   display: flex;
   justify-content: center;
 }
@@ -1893,6 +1929,67 @@ code {
   margin-bottom: 12px;
 }
 
+.share-notice-box {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  line-height: 1.55;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.share-notice-box.warn {
+  background: #fdf3e7;
+  border: 1px solid #dfc198;
+  color: #6f430c;
+}
+
+.share-notice-box.ok {
+  background: #e6f2e9;
+  border: 1px solid #aacdb3;
+  color: #1f5333;
+}
+
+.share-notice-box a {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* 摊主入驻动态多件在售风物行 */
+.onboard-goods-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.onboard-good-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 82px auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.onboard-good-remove {
+  padding: 6px 8px;
+  font-size: 12px;
+  color: #9b3529;
+  border: none;
+  background: transparent;
+}
+
+@media (max-width: 520px) {
+  .onboard-good-row {
+    grid-template-columns: 1fr 82px auto;
+  }
+  .onboard-good-row input[data-good-field="spec"] {
+    grid-column: 1 / -1;
+  }
+}
+
 .actions-row {
   display: flex;
   gap: 9px;
@@ -2020,6 +2117,20 @@ code {
     top: 12px;
     right: 12px;
     gap: 6px;
+  }
+  .floating-blindbox-btn {
+    top: auto;
+    bottom: 20px;
+    left: auto;
+    right: 14px;
+    transform: none;
+    height: 38px;
+    padding: 0 13px;
+    font-size: 12.5px;
+  }
+  .floating-blindbox-btn:hover,
+  .floating-blindbox-btn:active {
+    transform: none;
   }
   .square-auth-btn,
   .square-menu-btn,

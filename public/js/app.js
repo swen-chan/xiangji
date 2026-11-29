@@ -457,20 +457,26 @@ function renderAuthHeader() {
 
   if (shareHint) {
     if (xjLabel) {
-      shareHint.innerHTML = state.auth.user?.canPost
-        ? `已授权 <code>${escapeHtml(xjLabel)}</code> · 提交后直接发布到 <code>xjdao.net</code> 广场`
-        : `已登录 <code>${escapeHtml(xjLabel)}</code>（缺少发帖权限，请退出后重新授权）`;
+      if (state.auth.user?.canPost) {
+        shareHint.innerHTML = `已授权 <code>${escapeHtml(xjLabel)}</code> · 提交后直接公开发布到 <code>xjdao.net</code> 广场`;
+      } else if (state.auth.user?.tokenExpired) {
+        shareHint.innerHTML = `已登录 <code>${escapeHtml(xjLabel)}</code>（发帖令牌满 15 分钟已过期，点击下方一键续期）`;
+      } else {
+        shareHint.innerHTML = `已登录 <code>${escapeHtml(xjLabel)}</code>（缺少发帖权限 posts:write，请重新授权）`;
+      }
     } else if (semiLabel) {
       shareHint.innerHTML = `已使用 Semi 身份 <code>${escapeHtml(semiLabel)}</code> · 广场公开发布需同时授权乡建DAO`;
     } else {
       shareHint.innerHTML = `目标广场：<code>xjdao.net</code> 乡建社区动态流（登录乡建DAO后直接公开发布）`;
     }
   }
+
+  renderShareAuthNotice();
 }
 
 function updateHeaderWallet(bump = false) {
   const countEl = document.getElementById("riceBagCount");
-  if (countEl) countEl.textContent = `${state.riceBag} 稻米`;
+  if (countEl) countEl.textContent = `${state.riceBag} 🌾`;
   const bag = document.getElementById("riceBagBadge");
   if (bump && bag) {
     bag.classList.remove("bump");
@@ -524,7 +530,7 @@ function pumpBroadcastQueue() {
     <div class="task-broadcast-pill" id="activeBroadcastPill" title="点击前往互助任务揭榜">
       ${ico(iconName, "ico-sm")}
       <span><strong>${escapeHtml(bc.stallName)}</strong> 发布了任务：「${escapeHtml(bc.title.slice(0, 22))}${bc.title.length > 22 ? "…" : ""}」</span>
-      <span class="bc-reward">+${Number(bc.reward) || 3} 稻米</span>
+      <span class="bc-reward">+${Number(bc.reward) || 3} 🌾</span>
       <span class="bc-timer-bar"></span>
     </div>
   `;
@@ -566,14 +572,6 @@ function renderAll() {
   if (orderCountEl) orderCountEl.textContent = String((state.orders || []).length);
 
   updateAddressBookCount();
-  const marketStatsEl = document.getElementById("marketStatsSummary");
-  if (marketStatsEl) {
-    const goodsCount = state.stalls.reduce(
-      (total, stall) => total + (Array.isArray(stall.goods) ? stall.goods.length : 0),
-      0
-    );
-    marketStatsEl.textContent = `${state.stalls.length} 个摊位 · ${goodsCount} 件风物`;
-  }
 
   const favBanner = document.getElementById("favFilterBanner");
   if (favBanner) {
@@ -659,7 +657,7 @@ function openStallDetail(stallId) {
               <div class="goods-spec">${escapeHtml(g.spec || "市集直供 1 份")}</div>
             </div>
             <div class="goods-right">
-              <span class="goods-price-val">${Number(g.price) || 1} 稻米</span>
+              <span class="goods-price-val">${Number(g.price) || 1} 🌾</span>
               <div class="qty-stepper">
                 <button type="button" class="qty-btn" data-act="dec" data-item-id="${escapeHtml(g.id)}" aria-label="减少 ${escapeHtml(g.name)} 数量">−</button>
                 <span class="qty-val" data-qty-for="${escapeHtml(g.id)}">${qtyByItem.get(g.id) || 0}</span>
@@ -770,11 +768,11 @@ function openStallDetail(stallId) {
           <div class="list-row ${t.status === "accepted" ? "done" : ""}">
             <div>
               <div class="task-title">${escapeHtml(t.title)}</div>
-              <div class="meta tabular">回馈 +${t.reward} 稻米 · ${escapeHtml(t.perk)}</div>
+              <div class="meta tabular">回馈 +${t.reward} 🌾 · ${escapeHtml(t.perk)}</div>
             </div>
             ${
               t.status === "open"
-                ? `<button type="button" class="soft-gold detail-accept-task tabular" data-task-id="${escapeHtml(t.id)}" style="white-space:nowrap;">接受 +${t.reward} 稻米</button>`
+                ? `<button type="button" class="soft-gold detail-accept-task tabular" data-task-id="${escapeHtml(t.id)}" style="white-space:nowrap;">接受 +${t.reward} 🌾</button>`
                 : `<span class="meta">${ico("check", "ico-xs")} ${escapeHtml(t.acceptedBy || "已接")}</span>`
             }
           </div>
@@ -855,7 +853,7 @@ function openStallDetail(stallId) {
     if (orderTxt) {
       orderTxt.textContent =
         totalQty > 0
-          ? `立即用体验稻米下单（${totalRice} 稻米 · 余 ${state.riceBag}）`
+          ? `立即下单（${totalRice} 🌾 · 余 ${state.riceBag} 🌾）`
           : "请先选择风物数量";
     }
   };
@@ -954,7 +952,7 @@ function openStallDetail(stallId) {
       <div class="order-success-card" role="status">
         <div class="order-success-head">
           <span>${ico("check", "ico-sm")} 下单成功 · 已存入「我的订单」</span>
-          <span class="tabular">${Number(order.totalRice) || 1} 稻米</span>
+          <span class="tabular">${Number(order.totalRice) || 1} 🌾</span>
         </div>
         <div class="order-success-copy">
           已在「${escapeHtml(order.stallName || s.name)}」下单：${escapeHtml(order.orderSummary || "风物选购")}。顺手分享到乡建DAO社区，让更多伙伴看到这家好摊！
@@ -1050,7 +1048,7 @@ function openStallDetail(stallId) {
   });
 
   document.getElementById("likeStallBtn").onclick = async () => {
-    await likeStall(s.id);
+    await handleHeartLikeToggle(s.id);
   };
   document.getElementById("favStallBtn").onclick = () => {
     const favBtn = document.getElementById("favStallBtn");
@@ -1082,7 +1080,115 @@ function openStallDetail(stallId) {
   renderAll();
 }
 
-// 线上点赞摊位 → 触发线下硬件麦克风语音播报「有人给我们点赞啦」
+let pendingLikeStallId = null;
+
+function syncLikeHeartButton(stallId) {
+  const btn = document.getElementById("likeStallBtn");
+  if (!btn || state.selectedStallId !== stallId) return;
+  const liked = state.likedStalls.has(stallId);
+  btn.classList.toggle("liked", liked);
+  btn.setAttribute("aria-pressed", String(liked));
+  btn.setAttribute("aria-label", liked ? "取消点赞" : "支持 1 🌾 点赞");
+  btn.title = liked ? "已点赞，点击可取消" : "支付 1 🌾 点赞支持（同步线下语音播报）";
+  btn.innerHTML = ico(liked ? "heart-filled" : "heart");
+}
+
+// 点赞防刷与取消：未点赞时弹出 1 🌾 二维码支付确认；已点赞时再点可取消点赞
+async function handleHeartLikeToggle(stallId) {
+  if (state.likedStalls.has(stallId)) {
+    await unlikeStall(stallId);
+    return;
+  }
+  await openLikePayModal(stallId);
+}
+
+async function openLikePayModal(stallId) {
+  const stall = state.stalls.find((s) => s.id === stallId);
+  if (!stall) return;
+  pendingLikeStallId = stallId;
+
+  const subEl = document.getElementById("likePaySubtitle");
+  const qrHint = document.getElementById("likeQrHint");
+  const demoBtn = document.getElementById("confirmDemoLikeBtn");
+  const realLink = document.getElementById("openRealLikeCheckoutLink");
+  const qrCanvas = document.getElementById("likeQrCanvas");
+
+  if (subEl) {
+    subEl.textContent = `为「${stall.name}」支持 1 🌾（防止刷热度），并触发摊头播报「有人给我们点赞啦」`;
+  }
+  if (demoBtn) {
+    demoBtn.innerHTML = `<span>使用体验余额 1 🌾 确认点赞（余 ${state.riceBag} 🌾）</span>`;
+  }
+  if (realLink) {
+    realLink.hidden = true;
+    realLink.removeAttribute("href");
+  }
+
+  // 先立即绘制摊位 1 🌾 支持二维码，若已配 xjdao 真实收款则后台无缝升级为真实 1 🌾 收银台二维码
+  const fallbackUrl = `${getPublicOrigin()}/?stall=${encodeURIComponent(stallId)}&support=1`;
+  if (qrCanvas) {
+    drawQRToCanvas(qrCanvas, fallbackUrl, {
+      pixelSize: 210,
+      margin: 3,
+      darkColor: "#1d2d23",
+      lightColor: "#ffffff",
+    });
+  }
+  if (qrHint) {
+    qrHint.textContent = "扫码支持 1 🌾 点赞摊主，或点击下方按钮使用体验余额完成测试点赞";
+  }
+
+  openDialog("likePayDialog");
+
+  if (stall.walletMode === "vendor_direct" || stall.walletMode === "env_fallback") {
+    try {
+      const resp = await fetch("/api/payment-create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          stallId,
+          amount: "1",
+          orderSummary: `点赞支持「${stall.name}」(1 🌾)`,
+          userName: getActorName(),
+        }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data?.checkoutUrl && pendingLikeStallId === stallId) {
+        if (qrCanvas) {
+          drawQRToCanvas(qrCanvas, data.checkoutUrl, {
+            pixelSize: 210,
+            margin: 3,
+            darkColor: "#1d2d23",
+            lightColor: "#ffffff",
+          });
+        }
+        if (qrHint) {
+          qrHint.textContent = "微信/浏览器扫码可跳转 xjdao.net 真实付 1 🌾，也可下方用体验余额即时确认";
+        }
+        if (realLink) {
+          realLink.href = data.checkoutUrl;
+          realLink.hidden = false;
+        }
+      }
+    } catch {}
+  }
+}
+
+async function confirmDemoLikePayment() {
+  const stallId = pendingLikeStallId;
+  if (!stallId) return;
+  if (state.riceBag < 1) {
+    showToast("体验余额不足 1 🌾，先去接一条互助任务赚点 🌾 吧");
+    return;
+  }
+  state.riceBag = Math.max(0, state.riceBag - 1);
+  saveUserLocal();
+  updateHeaderWallet(false);
+  await closeDialog("likePayDialog");
+  await likeStall(stallId);
+}
+
+// 线上点赞摊位（消耗 1 🌾 后触发）→ 线下硬件麦克风语音播报「有人给我们点赞啦」
 async function likeStall(stallId) {
   const stall = state.stalls.find((s) => s.id === stallId);
   if (!stall) return;
@@ -1093,17 +1199,26 @@ async function likeStall(stallId) {
   });
   if (res?.ok) {
     state.likedStalls.add(stallId);
-    const btn = document.getElementById("likeStallBtn");
-    if (btn) {
-      btn.classList.add("liked");
-      btn.setAttribute("aria-pressed", "true");
-      btn.setAttribute("aria-label", "已点赞支持");
-      btn.innerHTML = ico("heart-filled");
-    }
+    syncLikeHeartButton(stallId);
     const pos = mapRenderer?.getStallScreenPos(stall);
     if (pos) mapRenderer?.addRipple(pos.x, pos.y, "#c98b2d");
+    mapRenderer?.triggerRiceFlight(stallId, { fromTop: true, count: 3, label: "点赞 +1 🌾" });
     renderHardwareVoiceFeedback();
-    showToast(`已点赞支持「${stall.name}」，硬件已播报「有人给我们点赞啦」`);
+    showToast(`已付 1 🌾 点赞「${stall.name}」，硬件已播报「有人给我们点赞啦」`);
+  }
+}
+
+async function unlikeStall(stallId) {
+  const stall = state.stalls.find((s) => s.id === stallId);
+  if (!stall) return;
+  const res = await postStateAction({
+    action: "unlike_stall",
+    stallId,
+  });
+  if (res?.ok) {
+    state.likedStalls.delete(stallId);
+    syncLikeHeartButton(stallId);
+    showToast(`已取消对「${stall.name}」的点赞`);
   }
 }
 
@@ -1170,9 +1285,9 @@ async function checkoutStallOrder(stallId, items, shipping = {}, options = {}) {
       }
       mapRenderer?.triggerRiceFlight(stallId, {
         fromTop: hadRice,
-        label: `下单 ${totalRice} 稻米`,
+        label: `下单 ${totalRice} 🌾`,
       });
-      showToast(`已下单「${orderSummary}」（${totalRice} 稻米），已存入「我的订单」`);
+      showToast(`已下单「${orderSummary}」（${totalRice} 🌾），已存入「我的订单」`);
       return createdOrder;
     }
     return null;
@@ -1236,7 +1351,7 @@ function renderOrdersModalContent() {
         <div class="order-record-row">
           <div class="order-record-top">
             <span class="order-record-title">${escapeHtml(o.stallName || "市集摊位")} · ${escapeHtml(o.orderSummary || "风物选购")}</span>
-            <span class="order-record-rice">${Number(o.totalRice) || 1} 稻米</span>
+            <span class="order-record-rice">${Number(o.totalRice) || 1} 🌾</span>
           </div>
           <div class="order-record-ship">
             收件人：${escapeHtml(o.recipient || "-")} · 电话：${escapeHtml(o.phone || "-")} · 地址：${escapeHtml(o.address || "-")}${o.note ? ` · 备注：${escapeHtml(o.note)}` : ""}
@@ -1583,9 +1698,9 @@ function renderTaskModalContent() {
             ${
               isOpen
                 ? `<button type="button" class="gold accept-task-btn tabular" data-task-id="${escapeHtml(t.id)}">
-                    接受任务 · +${t.reward} 稻米
+                    接受任务 · +${t.reward} 🌾
                   </button>`
-                : `<span class="status-tag tabular">${ico("check", "ico-xs")}<span>${escapeHtml(t.acceptedBy || "已接")} +${t.reward} 稻米</span></span>`
+                : `<span class="status-tag tabular">${ico("check", "ico-xs")}<span>${escapeHtml(t.acceptedBy || "已接")} +${t.reward} 🌾</span></span>`
             }
           </div>
         </div>
@@ -1754,27 +1869,91 @@ function downloadStandeeImage() {
   a.click();
 }
 
+// 摊主入驻：动态多件在售风物清单（最多 8 件）
+let onboardGoodsDraft = [{ name: "", spec: "", price: 5 }];
+
+function renderOnboardGoodsList() {
+  const box = document.getElementById("onboardGoodsList");
+  if (!box) return;
+  box.innerHTML = onboardGoodsDraft
+    .map(
+      (item, idx) => `
+      <div class="onboard-good-row" data-good-idx="${idx}">
+        <input
+          type="text"
+          data-good-field="name"
+          data-good-idx="${idx}"
+          value="${escapeHtml(item.name)}"
+          maxlength="28"
+          placeholder="${idx === 0 ? "例如：喜洲古法红糖块" : "再添一件风物名称"}"
+          aria-label="在售风物 ${idx + 1} 名称"
+        />
+        <input
+          type="text"
+          data-good-field="spec"
+          data-good-idx="${idx}"
+          value="${escapeHtml(item.spec)}"
+          maxlength="24"
+          placeholder="规格（如 300g/罐）"
+          aria-label="在售风物 ${idx + 1} 规格"
+        />
+        <input
+          type="number"
+          data-good-field="price"
+          data-good-idx="${idx}"
+          value="${Number(item.price) || 5}"
+          min="1"
+          max="200"
+          placeholder="单价 🌾"
+          title="单价（🌾）"
+          aria-label="在售风物 ${idx + 1} 单价（🌾）"
+        />
+        ${
+          onboardGoodsDraft.length > 1
+            ? `<button type="button" class="onboard-good-remove" data-remove-good="${idx}" aria-label="移除该风物">移除</button>`
+            : `<span style="width:36px;"></span>`
+        }
+      </div>
+    `
+    )
+    .join("");
+
+  box.querySelectorAll("input[data-good-field]").forEach((inp) => {
+    inp.addEventListener("input", () => {
+      const idx = Number(inp.dataset.goodIdx);
+      const field = inp.dataset.goodField;
+      if (!onboardGoodsDraft[idx]) return;
+      onboardGoodsDraft[idx][field] =
+        field === "price" ? Number(inp.value) || 1 : inp.value;
+    });
+  });
+
+  box.querySelectorAll("[data-remove-good]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.dataset.removeGood);
+      if (onboardGoodsDraft.length <= 1) return;
+      onboardGoodsDraft.splice(idx, 1);
+      renderOnboardGoodsList();
+    });
+  });
+
+  const addBtn = document.getElementById("addOnboardGoodBtn");
+  if (addBtn) addBtn.disabled = onboardGoodsDraft.length >= 8;
+}
+
 // 摊主扫码直达入驻表单 + 确定性宣纸风物海报
 function openOnboardModal(standaloneScanMode = false, presetBooth = "") {
   const targetBooth = presetBooth || state.preferredBoothId || "";
+  state.preferredBoothId = targetBooth;
   document.getElementById("returnUrlHint").textContent = `${getPublicOrigin()}/rice/return`;
   document.getElementById("onboardSubHint").textContent = standaloneScanMode
-    ? `手机扫码极速入驻表单${targetBooth ? `（已锁定展位 ${targetBooth}）` : ""} · 提交后实时同步市集活地图`
-    : "填写摊位风物与来源公社，10 秒上架集市展位并生成专属宣纸海报";
+    ? "手机扫码极速入驻 · 一键上架集市展位并生成专属宣纸海报"
+    : "一键上架集市展位并生成专属宣纸海报";
 
-  const taken = new Set(state.stalls.map((s) => s.boothId).filter(Boolean));
-  const boothSelect = document.getElementById("fBoothId");
-  const freeSlots = state.boothSlots.filter((b) => !taken.has(b.boothId));
-  if (freeSlots.length) {
-    boothSelect.innerHTML = freeSlots
-      .map(
-        (b) =>
-          `<option value="${escapeHtml(b.boothId)}" ${b.boothId === targetBooth ? "selected" : ""}>展位 ${escapeHtml(b.boothId)}（空闲可入驻）</option>`
-      )
-      .join("");
-  } else {
-    boothSelect.innerHTML = `<option value="">展位已满 · 自动加设临时展位</option>`;
+  if (!onboardGoodsDraft.length) {
+    onboardGoodsDraft = [{ name: "", spec: "", price: 5 }];
   }
+  renderOnboardGoodsList();
 
   const dlg = document.getElementById("onboardDialog");
   if (standaloneScanMode) {
@@ -1814,13 +1993,17 @@ async function exitOnboardModal() {
 
 async function handleSubmitStall() {
   const name = document.getElementById("fName").value.trim();
-  const boothId = document.getElementById("fBoothId").value.trim();
   const ownerName = document.getElementById("fOwner").value.trim() || getActorName();
   const node = document.getElementById("fNode").value.trim() || "大理·苍洱乡建节点";
-  const distanceKm = Number(document.getElementById("fDistanceKm").value) || 35;
+  const location = document.getElementById("fLocation")?.value.trim() || "";
   const category = document.getElementById("fCat").value;
-  const goodName = document.getElementById("fGoodName")?.value.trim() || "";
-  const goodPrice = Number(document.getElementById("fGoodPrice")?.value) || 5;
+  const goods = onboardGoodsDraft
+    .map((g) => ({
+      name: String(g.name || "").trim(),
+      spec: String(g.spec || "").trim() || "市集直供 1 份",
+      price: Math.max(1, Math.min(200, Math.round(Number(g.price) || 5))),
+    }))
+    .filter((g) => g.name);
   const story = document.getElementById("fStory").value.trim();
   const paymentKey = document.getElementById("fPaymentKey").value.trim();
   const firstTaskTitle = document.getElementById("fFirstTask").value.trim();
@@ -1833,13 +2016,12 @@ async function handleSubmitStall() {
   const res = await postStateAction({
     action: "onboard_stall",
     name,
-    boothId,
+    boothId: state.preferredBoothId || "",
     ownerName,
     node,
-    distanceKm,
+    location,
     category,
-    goodName,
-    goodPrice,
+    goods,
     story,
     photoDataUrl: pendingPhotoDataUrl,
     paymentKey,
@@ -1848,6 +2030,8 @@ async function handleSubmitStall() {
 
   if (!res?.ok || !res.stall) return;
 
+  onboardGoodsDraft = [{ name: "", spec: "", price: 5 }];
+  renderOnboardGoodsList();
   resetPhotoUpload();
   drawStallPoster(res.stall);
   showToast(`「${res.stall.name}」已上架《乡集》活地图并生成专属风物海报`);
@@ -1988,23 +2172,94 @@ function drawStallPoster(stall) {
   );
 }
 
+function saveDraftAndReauthForShare() {
+  const text = document.getElementById("shareTextInput")?.value || "";
+  try {
+    sessionStorage.setItem(
+      "xiangji_pending_share",
+      JSON.stringify({
+        text,
+        stallId: state.sharingStallId || null,
+        idempotencyKey: state.pendingShareKey || "",
+      })
+    );
+  } catch {}
+  window.location.href = "/api/auth-login";
+}
+
+function renderShareAuthNotice(customMsg = "") {
+  const box = document.getElementById("shareReauthBox");
+  if (!box) return;
+  const loggedIn = Boolean(state.auth?.loggedIn && state.auth.user);
+  const canPost = Boolean(state.auth?.user?.canPost);
+  const tokenExpired = Boolean(state.auth?.user?.tokenExpired);
+
+  if (!customMsg && loggedIn && canPost) {
+    box.hidden = true;
+    box.innerHTML = "";
+    return;
+  }
+
+  let msg = customMsg;
+  let btnText = "登录乡建DAO并公开发布";
+  if (!msg) {
+    if (loggedIn && tokenExpired) {
+      msg = "乡建DAO发帖授权（15 分钟有效）已过期，点下方按钮一键续期，当前文案会自动保留。";
+      btnText = "一键续期乡建DAO授权（保留文案）";
+    } else if (loggedIn && !canPost) {
+      msg = "当前授权缺少发帖权限（posts:write），请在 xjdao.net 开发者应用页确认勾选「发布公开帖子」后重新授权。";
+      btnText = "重新授权乡建DAO发帖权限";
+    } else {
+      msg = "尚未登录乡建DAO · 登录后可直接公开发布到 xjdao.net 广场（未登录仅存本地预览）。";
+    }
+  } else if (loggedIn) {
+    btnText = "一键重新授权乡建DAO（保留文案）";
+  }
+
+  box.hidden = false;
+  box.innerHTML = `
+    <div>${escapeHtml(msg)}</div>
+    <div><button type="button" class="primary" id="reauthForShareBtn" style="padding:6px 12px;font-size:12.5px;">${escapeHtml(btnText)}</button></div>
+  `;
+  document.getElementById("reauthForShareBtn")?.addEventListener("click", saveDraftAndReauthForShare);
+}
+
 // 纯文字「分享到乡建DAO社区动态」弹窗（支持传入订单对象自动生成购入动态文案）
-function openShareModal(stallId = null, order = null) {
+function openShareModal(stallId = null, order = null, presetText = "") {
   const targetStallId = stallId || order?.stallId || null;
   state.sharingStallId = targetStallId;
   state.pendingShareKey = "";
   state.pendingShareText = "";
+  const publishedBox = document.getElementById("sharePublishedBox");
+  if (publishedBox) {
+    publishedBox.hidden = true;
+    publishedBox.innerHTML = "";
+  }
   renderAuthHeader();
 
   const stall = targetStallId ? state.stalls.find((s) => s.id === targetStallId) : null;
   const input = document.getElementById("shareTextInput");
   const linkedBox = document.getElementById("shareLinkedStallBox");
 
-  if (order) {
+  if (presetText) {
+    input.value = presetText;
+    if (stall) {
+      linkedBox.hidden = false;
+      linkedBox.innerHTML = `
+        <div style="display:flex;justify-content:space-between;gap:8px;font-weight:600;color:var(--moss-dark);margin-bottom:2px;">
+          <span>关联摊位：${escapeHtml(stall.boothId || "")} ${escapeHtml(stall.name)}</span>
+          <span>${escapeHtml(stall.node)}</span>
+        </div>
+        <div class="meta">${escapeHtml(getPublicOrigin())}/?stall=${escapeHtml(stall.id)}</div>
+      `;
+    } else {
+      linkedBox.hidden = true;
+    }
+  } else if (order) {
     const shopName = order.stallName || stall?.name || "乡集摊位";
     const itemsText = order.orderSummary || "一份乡土风物";
     const riceCost = Number(order.totalRice) || 1;
-    input.value = `刚在大理《乡集》的「${shopName}」用 ${riceCost} 稻米买了${itemsText}！乡建好物很有温度，推荐大家来逛逛～ #乡建DAO #大理乡集`;
+    input.value = `刚在大理《乡集》的「${shopName}」用 ${riceCost} 🌾 买了${itemsText}！乡建好物很有温度，推荐大家来逛逛～ #乡建DAO #大理乡集`;
     if (stall) {
       linkedBox.hidden = false;
       linkedBox.innerHTML = `
@@ -2018,7 +2273,7 @@ function openShareModal(stallId = null, order = null) {
       linkedBox.hidden = true;
     }
   } else if (stall) {
-    input.value = `在大理《乡集》偶遇了来自「${stall.node}」的【${stall.name}】！${stall.story.slice(0, 68)} 欢迎大家用稻米支持、为摊位增加热度～ #乡建DAO #大理乡集`;
+    input.value = `在大理《乡集》偶遇了来自「${stall.node}」的【${stall.name}】！${stall.story.slice(0, 68)} 欢迎大家用 🌾 支持、为摊位增加热度～ #乡建DAO #大理乡集`;
     linkedBox.hidden = false;
     linkedBox.innerHTML = `
       <div style="display:flex;justify-content:space-between;gap:8px;font-weight:600;color:var(--moss-dark);margin-bottom:2px;">
@@ -2028,7 +2283,7 @@ function openShareModal(stallId = null, order = null) {
       <div class="meta">${escapeHtml(getPublicOrigin())}/?stall=${escapeHtml(stall.id)}</div>
     `;
   } else {
-    input.value = `正在大理逛《乡集》乡建市集！五湖四海的合作社与新农人聚在苍山洱海间，做互助任务还能领稻米、为喜欢的摊位增加热度 #乡建DAO #大理乡集`;
+    input.value = `正在大理逛《乡集》乡建市集！五湖四海的合作社与新农人聚在苍山洱海间，做互助任务还能领 🌾、为喜欢的摊位增加热度 #乡建DAO #大理乡集`;
     linkedBox.hidden = true;
   }
 
@@ -2053,34 +2308,49 @@ async function handleConfirmShare() {
       `xj-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   }
 
-  const res = await postStateAction({
-    action: "share_post",
-    author: getActorName(),
-    stallId: stall?.id || null,
-    stallName: stall?.name || "",
-    text,
-    idempotencyKey: state.pendingShareKey,
-  });
+  const confirmBtn = document.getElementById("confirmShareBtn");
+  if (confirmBtn) confirmBtn.disabled = true;
+  let res = null;
+  try {
+    res = await postStateAction({
+      action: "share_post",
+      author: getActorName(),
+      stallId: stall?.id || null,
+      stallName: stall?.name || "",
+      text,
+      idempotencyKey: state.pendingShareKey,
+    });
+  } finally {
+    if (confirmBtn) confirmBtn.disabled = false;
+  }
 
   if (res?.needsReauth) {
-    state.auth.loggedIn = false;
-    state.auth.user = null;
+    if (state.auth.user) {
+      state.auth.user.canPost = false;
+      if (res.reason === "token_expired") state.auth.user.tokenExpired = true;
+    }
     renderAuthHeader();
+    renderShareAuthNotice(res.error || "乡建DAO发帖授权已过期或缺少权限，请一键重新授权后发布");
     return;
   }
 
   if (res?.ok) {
     state.pendingShareKey = "";
     state.pendingShareText = "";
-    await closeDialog("shareDialog");
     if (res.mode === "live") {
-      showToast(
-        res.postUrl
-          ? "已公开发布到 xjdao.net 乡建广场"
-          : "动态已发布到 xjdao.net 乡建广场"
-      );
+      const publishedBox = document.getElementById("sharePublishedBox");
+      const postHref = res.postUrl || "https://xjdao.net";
+      if (publishedBox) {
+        publishedBox.hidden = false;
+        publishedBox.innerHTML = `
+          <div><strong>已公开发布到 xjdao.net 乡建广场！</strong></div>
+          <div><a href="${escapeHtml(postHref)}" target="_blank" rel="noopener noreferrer">前往 xjdao.net 查看刚发的帖子 →</a></div>
+        `;
+      }
+      showToast("已公开发布到 xjdao.net 乡建广场");
     } else {
-      showToast("动态预览已记录（登录乡建DAO后将直接公开发布到广场）");
+      await closeDialog("shareDialog");
+      showToast("已保存为本地预览（登录乡建DAO后可直发 xjdao.net 广场）");
     }
   }
 }
@@ -2168,10 +2438,10 @@ async function postStateAction(payload) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    const data = await resp.json();
+    const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
       showToast(data.error || "操作未成功，请重试");
-      return null;
+      return { ok: false, ...data };
     }
     if (data.state) {
       if (data.broadcast) {
@@ -2434,6 +2704,15 @@ function bindGlobalUI() {
   };
 
   document.getElementById("submitStallBtn").onclick = handleSubmitStall;
+  document.getElementById("addOnboardGoodBtn")?.addEventListener("click", () => {
+    if (onboardGoodsDraft.length >= 8) {
+      showToast("单次入驻最多添加 8 件在售风物");
+      return;
+    }
+    onboardGoodsDraft.push({ name: "", spec: "", price: 5 });
+    renderOnboardGoodsList();
+  });
+  document.getElementById("confirmDemoLikeBtn")?.addEventListener("click", confirmDemoLikePayment);
 
   // 摊主上传风物照片预览与本地压缩
   const photoInput = document.getElementById("fPhoto");
@@ -2554,6 +2833,22 @@ async function init() {
   if (authStatus === "ok") {
     showToast(`已登录乡建DAO（${getActorName()}）`);
     window.history.replaceState({}, "", "/");
+    try {
+      const savedDraftRaw = sessionStorage.getItem("xiangji_pending_share");
+      if (savedDraftRaw) {
+        sessionStorage.removeItem("xiangji_pending_share");
+        const draft = JSON.parse(savedDraftRaw);
+        if (draft?.text) {
+          setTimeout(() => {
+            openShareModal(draft.stallId || null, null, draft.text);
+            if (draft.idempotencyKey) {
+              state.pendingShareKey = draft.idempotencyKey;
+              state.pendingShareText = draft.text;
+            }
+          }, 260);
+        }
+      }
+    } catch {}
   } else if (semiStatus === "ok") {
     const semiName = state.auth.semiUser?.handle || state.auth.semiUser?.sub || "Semi 伙伴";
     showToast(`已登录 Semi 数字身份（${semiName}）`);

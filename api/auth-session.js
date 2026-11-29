@@ -29,9 +29,11 @@ export default function handler(req, res) {
 
   const xjSess = unsealOrderContext(readCookie(req, "xiangji_session"));
   const xjLoggedIn = Boolean(xjSess?.sub);
-  const scopes = String(xjSess?.scope || "").split(/\s+/);
-  const tokenValid = Boolean(xjSess?.accessToken) && Date.now() < Number(xjSess?.tokenExp || 0);
-  const canPost = xjLoggedIn && tokenValid && scopes.includes("posts:write");
+  const scopes = String(xjSess?.scope || "").split(/\s+/).filter(Boolean);
+  const tokenExpiresInSec = Math.max(0, Math.floor((Number(xjSess?.tokenExp || 0) - Date.now()) / 1000));
+  const tokenValid = Boolean(xjSess?.accessToken) && tokenExpiresInSec > 0;
+  const hasPostScope = scopes.includes("posts:write");
+  const canPost = xjLoggedIn && tokenValid && hasPostScope;
 
   const semiSess = unsealOrderContext(readCookie(req, "xiangji_semi_session"));
   const semiLoggedIn = Boolean(semiSess?.sub);
@@ -51,6 +53,9 @@ export default function handler(req, res) {
           sub: xjSess.sub,
           handle: xjSess.handle || xjSess.sub,
           canPost,
+          hasPostScope,
+          tokenExpired: !tokenValid,
+          tokenExpiresInSec,
         }
       : null,
     semiLoggedIn,

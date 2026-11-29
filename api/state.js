@@ -9,7 +9,7 @@ import {
   ensureHydrated,
   findRawStall,
   getPublicState,
-  lightStallRecord,
+  supportStallRecord,
   likeStallRecord,
   persistStore,
   readCookie,
@@ -103,12 +103,12 @@ export default async function handler(req, res) {
       });
     }
 
-    if (action === "demo_light_stall") {
+    if (["demo_support_stall", "demo_light_stall"].includes(action)) {
       if (!body.stallId) {
         return res.status(400).json({ error: "缺少摊位 ID" });
       }
       const amount = Math.max(1, Math.min(10, Number(body.amount) || 1));
-      const { stall } = lightStallRecord(body.stallId, amount, body.userName || "赶集伙伴");
+      const { stall } = supportStallRecord(body.stallId, amount, body.userName || "赶集伙伴");
       if (!stall) {
         return res.status(404).json({ error: "未找到该摊位" });
       }
@@ -183,7 +183,7 @@ export default async function handler(req, res) {
         .slice(0, 80);
       const orderNote = String(body.orderNote || "").trim().slice(0, 80);
 
-      const { stall } = lightStallRecord(
+      const { stall } = supportStallRecord(
         stallId,
         totalRice,
         body.userName || recipient || "赶集伙伴",
@@ -267,13 +267,13 @@ export default async function handler(req, res) {
         const payload = await upstream.json().catch(() => ({}));
         if (upstream.status === 401 || upstream.status === 403) {
           return res.status(401).json({
-            error: "登录授权已过期或缺少发帖权限，请重新登录乡建 DAO",
+            error: "登录授权已过期或缺少发帖权限，请重新登录乡建DAO",
             needsReauth: true,
           });
         }
         if (!upstream.ok) {
           return res.status(upstream.status || 502).json({
-            error: payload?.message || payload?.error || "发布到乡建 DAO 失败，请稍后重试",
+            error: payload?.message || payload?.error || "发布到乡建DAO失败，请稍后重试",
           });
         }
 

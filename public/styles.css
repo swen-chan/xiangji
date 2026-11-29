@@ -137,7 +137,7 @@ body {
   pointer-events: none;
 }
 
-/* 左上角浮层：乡建 DAO 印章与宋体「乡集」 */
+/* 左上角浮层：乡建DAO印章与宋体「乡集」 */
 .corner-brand {
   position: absolute;
   top: 18px;
@@ -445,6 +445,13 @@ body {
   font-weight: 700;
 }
 
+.rice-bag-inline {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+}
+
 /* 仅看收藏时的极简复位条 */
 .fav-filter-banner {
   position: absolute;
@@ -607,86 +614,95 @@ button.soft-gold:hover {
   }
 }
 
-/* 地图摊位风灯 Pin（内置统一线宽矢量纹章） */
+/* 地图摊位标记（常态紧凑清晰，适配大理坝子走廊；鼠标悬停/聚焦时平滑放大看清） */
 .stall-pin {
   pointer-events: auto;
   position: absolute;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) scale(1);
+  transform-origin: center center;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
   background: transparent;
   border: none;
   padding: 0;
   z-index: 5;
+  will-change: transform;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.stall-pin:hover {
+.stall-pin:hover,
+.stall-pin:focus-visible {
   background: transparent;
   border-color: transparent;
-  transform: translate(-50%, -55%) scale(1.06);
-  z-index: 12;
+  transform: translate(-50%, -56%) scale(1.48);
+  z-index: 40;
 }
 
 .stall-pin.selected {
-  transform: translate(-50%, -57%) scale(1.1);
-  z-index: 14;
+  transform: translate(-50%, -56%) scale(1.52);
+  z-index: 42;
 }
 
-.lantern {
-  width: 76px;
-  height: 76px;
-  border-radius: 10px;
-  padding: 3px;
+.stall-marker {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  padding: 2px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--moss-dark);
   background: #fbf9f3;
-  border: 1.5px solid rgba(38, 63, 48, 0.76);
-  box-shadow: 0 8px 20px rgba(24, 38, 29, 0.16);
+  border: 1.5px solid rgba(38, 63, 48, 0.8);
+  box-shadow: 0 5px 14px rgba(24, 38, 29, 0.18);
   position: relative;
-  transition: border-color 0.25s ease, background-color 0.25s ease, box-shadow 0.25s ease;
+  transition: border-color 0.22s ease, background-color 0.22s ease, box-shadow 0.22s ease;
 }
 
-.lantern-icon .ico {
-  width: 26px;
-  height: 26px;
+.stall-pin:is(:hover, :focus-visible, .selected) .stall-marker {
+  border-color: var(--amber);
+  box-shadow: 0 12px 26px rgba(20, 34, 25, 0.28);
+}
+
+.stall-marker-icon .ico {
+  width: 20px;
+  height: 20px;
   vertical-align: middle;
 }
 
 /* 摊主实拍照片缩略图（画框装裱质感） */
-.lantern-icon {
+.stall-marker-icon {
   display: contents;
 }
 
-.lantern.has-photo {
-  padding: 3px;
+.stall-marker.has-photo {
+  padding: 2px;
   overflow: visible;
   background: #fbf9f3;
 }
 
-.lantern-photo {
+.stall-marker-photo {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 7px;
+  border-radius: 6px;
   display: block;
 }
 
 /* 余温只体现在火苗上：摊位本体不随热度虚化、变灰或缩放 */
 
-.stall-pin.hw-lit .lantern::after {
+.stall-pin.voice-active .stall-marker::after {
   content: "";
   position: absolute;
-  inset: -6px;
-  border-radius: 17px;
+  inset: -5px;
+  border-radius: 13px;
   border: 2px solid #e5a336;
-  animation: hwPulseRing 1.4s ease-out infinite;
+  animation: voicePulseRing 1.4s ease-out infinite;
 }
 
-@keyframes hwPulseRing {
+@keyframes voicePulseRing {
   0% {
     transform: scale(0.92);
     opacity: 0.95;
@@ -700,10 +716,10 @@ button.soft-gold:hover {
 /* 右上角矢量小火苗（默认以尺寸区分热度，悬浮显示精确小数如 9.8） */
 .heat-flame {
   position: absolute;
-  top: -13px;
-  right: -12px;
-  width: 26px;
-  height: 28px;
+  top: -9px;
+  right: -8px;
+  width: 19px;
+  height: 21px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -713,8 +729,8 @@ button.soft-gold:hover {
 }
 
 .heat-flame-scale {
-  width: 24px;
-  height: 26px;
+  width: 18px;
+  height: 20px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -805,25 +821,53 @@ button.soft-gold:hover {
 }
 
 .stall-label {
-  background: rgba(251, 249, 243, 0.96);
-  padding: 3px 9px;
-  border: 1px solid rgba(38, 63, 48, 0.2);
-  border-radius: 4px;
-  font-size: 12.5px;
+  background: rgba(251, 249, 243, 0.93);
+  padding: 1.5px 6px;
+  border: 1px solid rgba(38, 63, 48, 0.24);
+  border-radius: 3px;
+  font-size: 10.5px;
   font-weight: 600;
   color: var(--ink);
   white-space: nowrap;
-  box-shadow: 0 4px 12px rgba(24, 38, 29, 0.12);
+  max-width: 96px;
+  overflow: hidden;
+  box-shadow: 0 3px 8px rgba(24, 38, 29, 0.14);
   display: flex;
   flex-direction: column;
   align-items: center;
-  line-height: 1.28;
+  line-height: 1.24;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.stall-name-txt {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .stall-sub-txt {
-  font-size: 10.5px;
+  display: none;
+  font-size: 8.8px;
   font-weight: 500;
   color: var(--moss);
+  margin-top: 1px;
+}
+
+.stall-pin:is(:hover, :focus-visible, .selected) .stall-label {
+  background: #fffdf8;
+  border-color: rgba(38, 63, 48, 0.45);
+  box-shadow: 0 6px 16px rgba(20, 34, 25, 0.22);
+  max-width: none;
+  overflow: visible;
+}
+
+.stall-pin:is(:hover, :focus-visible, .selected) .stall-name-txt {
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.stall-pin:is(:hover, :focus-visible, .selected) .stall-sub-txt {
+  display: block;
 }
 
 /* 空置固定展位格交互热区 */
@@ -973,6 +1017,20 @@ button.soft-gold:hover {
   gap: 10px;
 }
 
+.shipping-profile-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.shipping-profile-picker label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--moss-dark);
+}
+
 .shipping-grid {
   display: grid;
   grid-template-columns: 1fr;
@@ -1010,7 +1068,8 @@ button.soft-gold:hover {
   font-size: 12px;
 }
 
-.order-checkout-bar :is(input, textarea):is(:user-invalid, .user-invalid-fallback) {
+.order-checkout-bar :is(input, textarea):is(:user-invalid, .user-invalid-fallback),
+.address-editor :is(input, textarea):is(:user-invalid, .user-invalid-fallback) {
   border-color: #b43c2c;
   background-color: #fdf2f0;
 }
@@ -1022,13 +1081,187 @@ button.soft-gold:hover {
   line-height: 1.4;
 }
 
-.order-checkout-bar :is(input, textarea):is(:user-invalid, .user-invalid-fallback) + .field-error-msg {
+.order-checkout-bar :is(input, textarea):is(:user-invalid, .user-invalid-fallback) + .field-error-msg,
+.address-editor :is(input, textarea):is(:user-invalid, .user-invalid-fallback) + .field-error-msg {
   display: block;
 }
 
 .order-note-input {
   padding: 8px 10px;
   font-size: 13px;
+}
+
+/* 设置 · 本机收件信息管理 */
+.settings-section {
+  margin-top: 16px;
+}
+
+.settings-section-head,
+.address-editor-head,
+.address-book-title,
+.address-book-actions,
+.address-delete-confirm,
+.default-address-choice {
+  display: flex;
+  align-items: center;
+}
+
+.settings-section-head,
+.address-editor-head {
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.settings-section-head h2,
+.address-editor-head h2 {
+  margin: 0 0 3px;
+  font-family: var(--serif);
+  font-size: 16px;
+  color: var(--moss-dark);
+}
+
+.settings-section-head .primary {
+  flex: 0 0 auto;
+}
+
+.address-book-list {
+  margin-top: 12px;
+  border-top: 1px solid var(--line-strong);
+}
+
+.address-empty-state {
+  display: grid;
+  gap: 4px;
+  padding: 20px 2px;
+  color: var(--muted);
+}
+
+.address-empty-state strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.address-book-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 14px;
+  padding: 14px 2px;
+  border-bottom: 1px solid var(--line);
+}
+
+.address-book-copy {
+  min-width: 0;
+}
+
+.address-book-title {
+  flex-wrap: wrap;
+  gap: 5px 9px;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.address-book-copy p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.address-book-actions {
+  align-self: start;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.address-book-actions .text-link-btn {
+  padding-inline: 5px;
+}
+
+.danger-link {
+  color: #9b3529;
+}
+
+.danger-link:hover {
+  color: #75251c;
+}
+
+.address-delete-confirm {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+button.danger {
+  border-color: #a44032;
+  background: #a44032;
+  color: #fffdf9;
+}
+
+button.danger:hover {
+  border-color: #7d2d23;
+  background: #7d2d23;
+}
+
+.address-editor {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-strong);
+  container-type: inline-size;
+}
+
+.address-editor-head {
+  margin-bottom: 13px;
+}
+
+.default-address-choice {
+  width: fit-content;
+  gap: 8px;
+  margin-top: 2px;
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.default-address-choice input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--moss);
+}
+
+.address-editor-actions {
+  justify-content: flex-end;
+}
+
+@media (max-width: 520px) {
+  .settings-section-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .settings-section-head .primary {
+    width: 100%;
+  }
+
+  .address-book-row {
+    grid-template-columns: 1fr;
+  }
+
+  .address-book-actions {
+    justify-content: flex-start;
+  }
+
+  .address-delete-confirm {
+    grid-column: 1;
+    justify-content: flex-start;
+  }
 }
 
 /* 我的订单弹窗列表 */
@@ -1196,9 +1429,10 @@ dialog::backdrop {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .stall-pin,
   dialog.modal-dialog,
   dialog::backdrop {
-    transition-duration: 0.1s;
+    transition-duration: 0.08s;
   }
   ::view-transition-group(*),
   ::view-transition-old(*),
@@ -1333,7 +1567,7 @@ body.scan-onboard-mode #onboardDialog::backdrop {
   margin: 16px 0;
 }
 
-/* B04 苍山菌菇摊专属版画插画与 8 秒同步风灯 */
+/* 摊位实拍与线上点赞后的线下语音播报回执 */
 .stall-plate {
   position: relative;
   margin: 14px 0 4px;
@@ -1346,25 +1580,6 @@ body.scan-onboard-mode #onboardDialog::backdrop {
   width: 100%;
 }
 
-.stall-plate::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(
-    circle at 82% 48%,
-    rgba(245, 190, 82, 0.42) 0%,
-    rgba(245, 190, 82, 0.14) 36%,
-    rgba(245, 190, 82, 0) 68%
-  );
-  opacity: 0;
-  transition: opacity 0.35s ease;
-}
-
-.stall-plate.is-lit::after {
-  opacity: 1;
-}
-
 .stall-plate-img {
   width: 100%;
   height: 100%;
@@ -1373,42 +1588,7 @@ body.scan-onboard-mode #onboardDialog::backdrop {
   display: block;
 }
 
-.stall-plate-lamp {
-  position: absolute;
-  top: 0;
-  right: 12%;
-  width: 44px;
-  height: 102px;
-  pointer-events: none;
-  z-index: 2;
-  color: #6b5e44;
-  transition: color 0.35s ease, filter 0.35s ease;
-}
-
-.stall-plate-lamp .lamp-body {
-  fill: #d6cba9;
-  transition: fill 0.35s ease;
-}
-
-.stall-plate-lamp .lamp-core {
-  fill: #e7dec0;
-  transition: fill 0.35s ease;
-}
-
-.stall-plate.is-lit .stall-plate-lamp {
-  color: #965b12;
-  filter: drop-shadow(0 6px 14px rgba(214, 146, 36, 0.55));
-}
-
-.stall-plate.is-lit .stall-plate-lamp .lamp-body {
-  fill: #f9d176;
-}
-
-.stall-plate.is-lit .stall-plate-lamp .lamp-core {
-  fill: #fff7d6;
-}
-
-.stall-plate-caption {
+.stall-voice-caption {
   position: absolute;
   left: 12px;
   bottom: 10px;
@@ -1418,8 +1598,8 @@ body.scan-onboard-mode #onboardDialog::backdrop {
   gap: 6px;
   padding: 4px 10px;
   border-radius: 4px;
-  background: var(--amber-soft);
-  color: var(--amber-ink);
+  background: rgba(29, 45, 35, 0.92);
+  color: #fffdf8;
   font-size: 12px;
   font-weight: 600;
   opacity: 0;
@@ -1428,14 +1608,7 @@ body.scan-onboard-mode #onboardDialog::backdrop {
   transition: opacity 0.25s ease, transform 0.25s ease;
 }
 
-.stall-plate-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #d98218;
-}
-
-.stall-plate.is-lit .stall-plate-caption {
+.stall-plate.has-voice-feedback .stall-voice-caption {
   opacity: 1;
   transform: translateY(0);
 }
@@ -1804,34 +1977,42 @@ code {
     top: 56px;
     left: 12px;
   }
-  .lantern {
-    width: 50px;
-    height: 50px;
-    border-radius: 8px;
+  .stall-pin:hover,
+  .stall-pin:focus-visible,
+  .stall-pin.selected {
+    transform: translate(-50%, -54%) scale(1.28);
+    z-index: 40;
+  }
+  .stall-marker {
+    width: 36px;
+    height: 36px;
+    border-radius: 7px;
     padding: 2px;
   }
-  .lantern.has-photo {
+  .stall-marker.has-photo {
     padding: 2px;
   }
-  .lantern-photo {
-    border-radius: 6px;
+  .stall-marker-photo {
+    border-radius: 5px;
   }
-  .lantern-icon .ico {
-    width: 20px;
-    height: 20px;
+  .stall-marker-icon .ico {
+    width: 17px;
+    height: 17px;
   }
   .heat-flame {
-    top: -11px;
-    right: -10px;
-    width: 21px;
-    height: 23px;
+    top: -8px;
+    right: -7px;
+    width: 16px;
+    height: 18px;
+  }
+  .heat-flame-scale {
+    width: 15px;
+    height: 17px;
   }
   .stall-label {
-    font-size: 10.5px;
-    padding: 2px 5px;
-    max-width: 92px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    font-size: 9.5px;
+    padding: 1px 4px;
+    max-width: 78px;
   }
   .stall-sub-txt {
     display: none;

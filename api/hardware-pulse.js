@@ -1,8 +1,9 @@
 import {
   consumeHardwarePulseAsync,
   ensureHydrated,
+  findRawStall,
   persistStore,
-  recordHardwareWave,
+  recordOfflineInteraction,
   triggerHardwarePulse,
 } from "./_store.js";
 
@@ -26,12 +27,17 @@ export default async function handler(req, res) {
   const stallId = String(req.query?.stall_id || body.stallId || "stall-puhan").trim();
   const peekOnly = req.query?.peek === "1" || req.query?.peek === "true";
 
-  // 线下硬件交互：POST event="wave"（默认）上报线下挥手连线升温；event="like" 手动触发麦克风点赞播报
+  // 双向联动：线上点赞触发硬件语音；线下「我的喜欢」或扫码支付 1 稻米回传线上热度。
   if (req.method === "POST") {
     await ensureHydrated();
     const event = String(body.event || req.query?.event || "wave").trim();
-    if (event === "wave") {
-      const result = recordHardwareWave(stallId, body.boost ?? req.query?.boost);
+    if (["offline_like", "offline_rice", "wave"].includes(event)) {
+      const canonicalEvent = event === "offline_rice" ? "offline_rice" : "offline_like";
+      const result = recordOfflineInteraction(
+        stallId,
+        canonicalEvent,
+        body.boost ?? req.query?.boost
+      );
       if (!result) {
         return res.status(404).json({ error: "未找到对应摊位" });
       }
@@ -39,22 +45,42 @@ export default async function handler(req, res) {
       return res.status(200).json({
         ok: true,
         stallId,
-        event: "wave",
+        event: result.event,
         heat: result.heat,
-        message: "线下挥手互动已记录，摊位热度上升",
+        boost: result.boost,
+        message:
+          result.event === "offline_rice"
+            ? "线下扫码支付 1 稻米已同步，线上摊位热度上升"
+            : "线下「我的喜欢」已同步，线上摊位热度上升",
       });
     }
 
+    if (event !== "like" && event !== "online_like") {
+      return res.status(400).json({
+        error: "不支持的 event",
+        supportedEvents: ["online_like", "offline_like", "offline_rice"],
+      });
+    }
+
+    if (!findRawStall(stallId)) {
+      return res.status(404).json({ error: "未找到对应摊位" });
+    }
+
     const speech = String(body.speech || "有人给我们点赞啦").trim().slice(0, 60);
-    triggerHardwarePulse(stallId, { event: "like", speech });
+    triggerHardwarePulse(stallId, { event: "online_like", speech });
     await persistStore();
     return res.status(200).json({
       ok: true,
       stallId,
-      event: "like",
+      event: "online_like",
       speech,
-      message: "已触发线上点赞到硬件播报脉冲",
+      message: "线上点赞语音已等待硬件播报",
     });
+  }
+
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET, POST");
+    return res.status(405).json({ error: "Method not allowed" });
   }
 
   const data = await consumeHardwarePulseAsync(stallId, peekOnly);

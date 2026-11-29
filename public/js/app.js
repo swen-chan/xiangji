@@ -4,21 +4,83 @@ import { ico, resolveStallIconName } from "./icons.js";
 
 const FORTUNE_QUOTES = [
   "今日宜慢行苍洱间，饮一盏山野热茶，听一段千里之外的返乡故事。",
-  "一粒稻米虽微，足以温热一盏守望乡土的风灯。",
+  "一粒稻米虽微，足以延续一段守望乡土的关系。",
   "市集散场有时，但人与土地结下的互助之缘长存。",
   "最好的风物不在算法榜单里，而在摊主摊开双手的掌纹间。",
 ];
+
+const SHIPPING_BOOK_KEY = "xiangji_shipping_book";
+const LEGACY_SHIPPING_KEY = "xiangji_shipping_info";
+
+function readLocalJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function createShippingAddressId() {
+  if (globalThis.crypto?.randomUUID) return `addr-${crypto.randomUUID()}`;
+  return `addr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function normalizeShippingAddress(input) {
+  if (!input || typeof input !== "object") return null;
+  const recipient = String(input.recipient || "").trim().slice(0, 32);
+  const phone = String(input.phone || "").trim().slice(0, 24);
+  const address = String(input.address || "").trim().slice(0, 140);
+  if (!recipient || !phone || !address) return null;
+  const createdAt = Number(input.createdAt) || Date.now();
+  return {
+    id: String(input.id || createShippingAddressId()),
+    recipient,
+    phone,
+    address,
+    createdAt,
+    updatedAt: Number(input.updatedAt) || createdAt,
+  };
+}
+
+function loadShippingBook() {
+  const stored = readLocalJson(SHIPPING_BOOK_KEY, null);
+  let items = Array.isArray(stored?.items)
+    ? stored.items.map(normalizeShippingAddress).filter(Boolean).slice(0, 20)
+    : [];
+  let defaultId = String(stored?.defaultId || "");
+  const legacy = readLocalJson(LEGACY_SHIPPING_KEY, {});
+  const legacyComplete = normalizeShippingAddress(legacy);
+
+  if (!items.length && legacyComplete) {
+    items = [{ ...legacyComplete, id: createShippingAddressId() }];
+    defaultId = items[0].id;
+    localStorage.setItem(
+      SHIPPING_BOOK_KEY,
+      JSON.stringify({ version: 1, defaultId, items })
+    );
+  }
+
+  if (!items.some((item) => item.id === defaultId)) {
+    defaultId = items[0]?.id || "";
+  }
+
+  return { items, defaultId, legacy };
+}
+
+const initialShippingBook = loadShippingBook();
 
 const state = {
   boothSlots: DEFAULT_BOOTH_SLOTS,
   stalls: [],
   tasks: [],
   flows: [],
-  orders: JSON.parse(localStorage.getItem("xiangji_orders") || "[]"),
-  shippingInfo: JSON.parse(
-    localStorage.getItem("xiangji_shipping_info") ||
-      '{"recipient":"","phone":"","address":""}'
-  ),
+  orders: readLocalJson("xiangji_orders", []),
+  shippingInfo: initialShippingBook.legacy,
+  shippingProfiles: initialShippingBook.items,
+  defaultShippingProfileId: initialShippingBook.defaultId,
+  editingShippingProfileId: "",
+  pendingDeleteShippingProfileId: "",
   pulses: {},
   favorites: new Set(
     JSON.parse(localStorage.getItem("xiangji_favs") || localStorage.getItem("xjz_favs") || "[]")
@@ -28,7 +90,8 @@ const state = {
   ),
   onlyFavs: false,
   likedStalls: new Set(),
-  seenWaveAt: {},
+  seenOfflineFlowIds: new Set(),
+  offlineFlowsInitialized: false,
   selectedStallId: null,
   sharingStallId: null,
   pendingShareKey: "",
@@ -64,44 +127,44 @@ function getActorName() {
 }
 
 let mapRenderer = null;
-const LAMP_DURATION_MS = 8000;
+const VOICE_FEEDBACK_DURATION_MS = 8000;
 const pendingRice = new Set();
-let lampTimer = null;
+let voiceFeedbackTimer = null;
 let pendingPhotoDataUrl = "";
 const daoLogoImg = new Image();
 daoLogoImg.src = "/art/xjdao-logo.png";
 
-// 按服务端同步时间计算摊位最新一次点赞/下单的 8 秒亮灯剩余时长（避免端云时钟偏差）
-function getStallLampRemainingMs(stallId) {
-  const gift = state.flows.find(
-    (flow) => (flow.type === "light" || flow.type === "like") && flow.fromStallId === stallId
+// 线上点赞后短暂显示“线下已语音播报”状态；不再承载灯笼点亮语义。
+function getVoiceFeedbackRemainingMs(stallId) {
+  const feedback = state.flows.find(
+    (flow) => ["online_like", "like"].includes(flow.type) && flow.fromStallId === stallId
   );
-  if (!gift || !gift.createdAt) return 0;
+  if (!feedback || !feedback.createdAt) return 0;
   const syncedNow = Date.now() - state.clockOffsetMs;
-  return Math.max(0, gift.createdAt + LAMP_DURATION_MS - syncedNow);
+  return Math.max(0, feedback.createdAt + VOICE_FEEDBACK_DURATION_MS - syncedNow);
 }
 
-function getLitStallIds() {
-  return state.stalls.filter((s) => getStallLampRemainingMs(s.id) > 0).map((s) => s.id);
+function getVoiceActiveStallIds() {
+  return state.stalls.filter((s) => getVoiceFeedbackRemainingMs(s.id) > 0).map((s) => s.id);
 }
 
-function renderFieldLamps() {
+function renderHardwareVoiceFeedback() {
   const plate = document.getElementById("stallPlate");
   if (plate) {
-    const lit = getStallLampRemainingMs(plate.dataset.stall) > 0;
-    plate.classList.toggle("is-lit", lit);
+    const active = getVoiceFeedbackRemainingMs(plate.dataset.stall) > 0;
+    plate.classList.toggle("has-voice-feedback", active);
     const caption = plate.querySelector(".stall-plate-text");
     if (caption) {
-      caption.textContent = lit ? "硬件麦克风已播报：有人给我们点赞啦" : "";
+      caption.textContent = active ? "线下已语音播报：有人给我们点赞啦" : "";
     }
   }
 
-  clearTimeout(lampTimer);
+  clearTimeout(voiceFeedbackTimer);
   const remainings = state.stalls
-    .map((s) => getStallLampRemainingMs(s.id))
+    .map((s) => getVoiceFeedbackRemainingMs(s.id))
     .filter((ms) => ms > 0);
   if (remainings.length) {
-    lampTimer = setTimeout(() => {
+    voiceFeedbackTimer = setTimeout(() => {
       renderAll();
     }, Math.min(...remainings) + 40);
   }
@@ -190,6 +253,95 @@ function getPublicOrigin() {
 function saveUserLocal() {
   localStorage.setItem("xiangji_favs", JSON.stringify([...state.favorites]));
   localStorage.setItem("xiangji_rice_bag", String(state.riceBag));
+}
+
+function persistShippingBook() {
+  if (!state.shippingProfiles.some((item) => item.id === state.defaultShippingProfileId)) {
+    state.defaultShippingProfileId = state.shippingProfiles[0]?.id || "";
+  }
+  localStorage.setItem(
+    SHIPPING_BOOK_KEY,
+    JSON.stringify({
+      version: 1,
+      defaultId: state.defaultShippingProfileId,
+      items: state.shippingProfiles,
+    })
+  );
+  updateAddressBookCount();
+  refreshCheckoutAddressSelector();
+}
+
+function getDefaultShippingProfile() {
+  return (
+    state.shippingProfiles.find((item) => item.id === state.defaultShippingProfileId) ||
+    state.shippingProfiles[0] ||
+    null
+  );
+}
+
+function getShippingProfile(profileId) {
+  return state.shippingProfiles.find((item) => item.id === profileId) || null;
+}
+
+function updateAddressBookCount() {
+  const countEl = document.getElementById("addressCount");
+  if (!countEl) return;
+  const count = state.shippingProfiles.length;
+  countEl.textContent = count ? `${count} 条` : "收件信息";
+}
+
+function getCheckoutShippingFields() {
+  return {
+    select: document.getElementById("orderAddressProfileSelect"),
+    recipient: document.getElementById("orderRecipientInput"),
+    phone: document.getElementById("orderPhoneInput"),
+    address: document.getElementById("orderAddressInput"),
+  };
+}
+
+function fillCheckoutShipping(profile) {
+  if (!profile) return;
+  const fields = getCheckoutShippingFields();
+  if (fields.recipient) fields.recipient.value = profile.recipient;
+  if (fields.phone) fields.phone.value = profile.phone;
+  if (fields.address) fields.address.value = profile.address;
+  if (fields.select && fields.select.querySelector(`option[value="${CSS.escape(profile.id)}"]`)) {
+    fields.select.value = profile.id;
+  }
+}
+
+function refreshCheckoutAddressSelector(preferredId = "") {
+  const { select } = getCheckoutShippingFields();
+  if (!select) return;
+  const previousValue = preferredId || select.value;
+  select.replaceChildren();
+
+  const temporary = new Option(
+    state.shippingProfiles.length ? "临时填写（不保存）" : "暂无已保存信息，临时填写",
+    "temporary"
+  );
+  select.add(temporary);
+
+  for (const profile of state.shippingProfiles) {
+    const suffix = profile.id === state.defaultShippingProfileId ? " · 默认" : "";
+    select.add(new Option(`${profile.recipient} · ${profile.phone}${suffix}`, profile.id));
+  }
+
+  if (previousValue && [...select.options].some((option) => option.value === previousValue)) {
+    select.value = previousValue;
+    if (previousValue !== "temporary") {
+      fillCheckoutShipping(getShippingProfile(previousValue));
+    }
+  } else {
+    const fallbackProfile = getDefaultShippingProfile();
+    select.value = fallbackProfile?.id || "temporary";
+    if (fallbackProfile) fillCheckoutShipping(fallbackProfile);
+  }
+}
+
+function markCheckoutShippingAsTemporary() {
+  const { select } = getCheckoutShippingFields();
+  if (select && select.value !== "temporary") select.value = "temporary";
 }
 
 // ====== 原生 <dialog> Top-Layer 离散过渡检测与平滑退出回退（Modern Web Guidance） ======
@@ -308,9 +460,9 @@ function renderAuthHeader() {
         ? `已授权 <code>${escapeHtml(xjLabel)}</code> · 提交后直接发布到 <code>xjdao.net</code> 广场`
         : `已登录 <code>${escapeHtml(xjLabel)}</code>（缺少发帖权限，请退出后重新授权）`;
     } else if (semiLabel) {
-      shareHint.innerHTML = `已使用 Semi 身份 <code>${escapeHtml(semiLabel)}</code> · 广场公开发布需同时授权乡建 DAO`;
+      shareHint.innerHTML = `已使用 Semi 身份 <code>${escapeHtml(semiLabel)}</code> · 广场公开发布需同时授权乡建DAO`;
     } else {
-      shareHint.innerHTML = `目标广场：<code>xjdao.net</code> 乡建社区动态流（登录乡建 DAO 后直接公开发布）`;
+      shareHint.innerHTML = `目标广场：<code>xjdao.net</code> 乡建社区动态流（登录乡建DAO后直接公开发布）`;
     }
   }
 }
@@ -384,6 +536,16 @@ function renderAll() {
   const orderCountEl = document.getElementById("orderCount");
   if (orderCountEl) orderCountEl.textContent = String((state.orders || []).length);
 
+  updateAddressBookCount();
+  const marketStatsEl = document.getElementById("marketStatsSummary");
+  if (marketStatsEl) {
+    const goodsCount = state.stalls.reduce(
+      (total, stall) => total + (Array.isArray(stall.goods) ? stall.goods.length : 0),
+      0
+    );
+    marketStatsEl.textContent = `${state.stalls.length} 个摊位 · ${goodsCount} 件风物`;
+  }
+
   const favBanner = document.getElementById("favFilterBanner");
   if (favBanner) {
     if (state.onlyFavs && state.favorites.size === 0) {
@@ -394,23 +556,28 @@ function renderAll() {
 
   const filtered = getFilteredStalls();
   const syncedPulses = { ...(state.pulses || {}) };
-  for (const [sId, pulse] of Object.entries(syncedPulses)) {
-    if (pulse.event === "wave" && pulse.lastLitAt && state.seenWaveAt[sId] !== pulse.lastLitAt) {
-      const firstInit = state.seenWaveAt[sId] === undefined;
-      state.seenWaveAt[sId] = pulse.lastLitAt;
-      if (!firstInit && mapRenderer) {
-        const targetStall = state.stalls.find((s) => s.id === sId);
-        if (targetStall) {
-          const pos = mapRenderer.getStallScreenPos(targetStall);
-          mapRenderer.addRipple(pos.x, pos.y, "#c98b2d");
-          showToast(`线下摊前挥手互动：「${targetStall.name}」热度升温`);
-        }
+  const offlineFlows = state.flows.filter((flow) =>
+    ["offline_like", "offline_rice"].includes(flow.type)
+  );
+  if (!state.offlineFlowsInitialized) {
+    offlineFlows.forEach((flow) => state.seenOfflineFlowIds.add(flow.id));
+    state.offlineFlowsInitialized = true;
+  } else {
+    for (const flow of offlineFlows) {
+      if (state.seenOfflineFlowIds.has(flow.id)) continue;
+      state.seenOfflineFlowIds.add(flow.id);
+      const targetStall = state.stalls.find((stall) => stall.id === flow.fromStallId);
+      if (targetStall && mapRenderer) {
+        const pos = mapRenderer.getStallScreenPos(targetStall);
+        mapRenderer.addRipple(pos.x, pos.y, "#c98b2d");
+        const actionLabel = flow.type === "offline_rice" ? "扫码付出 1 稻米" : "点了「我的喜欢」";
+        showToast(`线下${actionLabel}：「${targetStall.name}」线上热度已增加`);
       }
     }
   }
-  for (const litId of getLitStallIds()) {
-    syncedPulses[litId] = {
-      ...(syncedPulses[litId] || { count: 1 }),
+  for (const activeId of getVoiceActiveStallIds()) {
+    syncedPulses[activeId] = {
+      ...(syncedPulses[activeId] || { count: 1 }),
       active: true,
     };
   }
@@ -423,7 +590,7 @@ function renderAll() {
     selectedId: state.selectedStallId,
   });
 
-  renderFieldLamps();
+  renderHardwareVoiceFeedback();
 }
 
 // 打开摊位详情对话框（直接点选风物下单、点赞播报硬件、星标收藏与社区分享）
@@ -476,6 +643,15 @@ function openStallDetail(stallId) {
           .join("")}
       </div>
       <form class="order-checkout-bar" id="stallOrderForm" novalidate>
+        <div class="shipping-profile-picker">
+          <div class="field-head-row">
+            <label for="orderAddressProfileSelect">选择收件信息</label>
+            <button type="button" class="text-link-btn" id="manageShippingProfilesBtn">管理收件信息</button>
+          </div>
+          <select id="orderAddressProfileSelect" name="shippingProfile" aria-describedby="shippingProfileHint"></select>
+          <p class="form-hint" id="shippingProfileHint">选择后自动填入；临时修改只用于本次订单，不会覆盖已保存信息。</p>
+        </div>
+
         <div class="shipping-grid">
           <div class="shipping-field">
             <label for="orderRecipientInput">收件人 *</label>
@@ -483,7 +659,7 @@ function openStallDetail(stallId) {
               type="text"
               id="orderRecipientInput"
               name="recipient"
-              autocomplete="name"
+              autocomplete="section-checkout shipping name"
               required
               maxlength="32"
               placeholder="收件人或自提人姓名"
@@ -499,10 +675,10 @@ function openStallDetail(stallId) {
               id="orderPhoneInput"
               name="phone"
               inputmode="tel"
-              autocomplete="tel"
+              autocomplete="section-checkout shipping tel"
               required
               maxlength="24"
-              placeholder="手机或微信号"
+              placeholder="手机号"
               aria-invalid="false"
               data-error="orderPhoneError"
             />
@@ -519,7 +695,7 @@ function openStallDetail(stallId) {
             id="orderAddressInput"
             name="address"
             rows="2"
-            autocomplete="street-address"
+            autocomplete="section-checkout shipping street-address"
             required
             maxlength="140"
             placeholder="省市区街道及门牌号；现场取货可点右上「市集现场自提」"
@@ -529,7 +705,10 @@ function openStallDetail(stallId) {
           <div id="orderAddressError" class="field-error-msg">请填写收件地址，或点击「市集现场自提」</div>
         </div>
 
-        <input type="text" class="order-note-input" id="orderNoteInput" maxlength="80" placeholder="订单备注（选填：如现烤/少糖/期望发货时间）" />
+        <div class="shipping-field">
+          <label for="orderNoteInput">订单备注（选填）</label>
+          <input type="text" class="order-note-input" id="orderNoteInput" name="orderNote" autocomplete="off" maxlength="80" placeholder="如现烤、少糖或期望发货时间" />
+        </div>
 
         <button type="submit" class="gold" id="placeOrderBtn">
           ${ico("wheat", "ico-sm")}
@@ -567,22 +746,12 @@ function openStallDetail(stallId) {
     `
     : "";
 
-  const mushroomPlateHtml = s.photo
+  const stallPhotoHtml = s.photo
     ? `
       <figure class="stall-plate" id="stallPlate" data-stall="${escapeHtml(s.id)}">
         <img class="stall-plate-img" src="${escapeHtml(s.photo)}" alt="${escapeHtml(s.name)} 风物照片" fetchpriority="low" />
-        <svg class="stall-plate-lamp" viewBox="0 0 44 102" aria-hidden="true">
-          <line x1="22" y1="0" x2="22" y2="34" stroke="currentColor" stroke-width="1.5" />
-          <line x1="15" y1="35" x2="29" y2="35" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-          <rect class="lamp-body" x="9" y="38" width="26" height="40" rx="11" stroke="currentColor" stroke-width="1.75" />
-          <ellipse class="lamp-core" cx="22" cy="58" rx="6.5" ry="12" />
-          <line x1="16" y1="38" x2="16" y2="78" stroke="currentColor" stroke-width="1.2" opacity="0.45" />
-          <line x1="28" y1="38" x2="28" y2="78" stroke="currentColor" stroke-width="1.2" opacity="0.45" />
-          <line x1="15" y1="81" x2="29" y2="81" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-          <line x1="22" y1="81" x2="22" y2="92" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-        </svg>
-        <figcaption class="stall-plate-caption" role="status">
-          <span class="stall-plate-dot" aria-hidden="true"></span>
+        <figcaption class="stall-voice-caption" role="status">
+          ${ico("megaphone", "ico-xs")}
           <span class="stall-plate-text"></span>
         </figcaption>
       </figure>
@@ -613,7 +782,7 @@ function openStallDetail(stallId) {
       </div>
     </div>
 
-    ${mushroomPlateHtml}
+    ${stallPhotoHtml}
 
     <p class="stall-story">${escapeHtml(s.story)}</p>
 
@@ -674,11 +843,18 @@ function openStallDetail(stallId) {
   const phoneEl = document.getElementById("orderPhoneInput");
   const addressEl = document.getElementById("orderAddressInput");
   const orderButton = document.getElementById("placeOrderBtn");
+  const profileSelect = document.getElementById("orderAddressProfileSelect");
 
-  // 回填上次收件信息
-  if (recipientEl) recipientEl.value = state.shippingInfo?.recipient || "";
-  if (phoneEl) phoneEl.value = state.shippingInfo?.phone || "";
-  if (addressEl) addressEl.value = state.shippingInfo?.address || "";
+  // 默认使用地址簿默认项；无已保存信息时兼容旧版最后一次收件信息。
+  refreshCheckoutAddressSelector(state.defaultShippingProfileId);
+  const defaultProfile = getDefaultShippingProfile();
+  if (defaultProfile) {
+    fillCheckoutShipping(defaultProfile);
+  } else {
+    if (recipientEl) recipientEl.value = state.shippingInfo?.recipient || "";
+    if (phoneEl) phoneEl.value = state.shippingInfo?.phone || "";
+    if (addressEl) addressEl.value = state.shippingInfo?.address || "";
+  }
 
   const dirtyShipFields = new Set();
   const syncShippingField = (el, force = false) => {
@@ -702,13 +878,33 @@ function openStallDetail(stallId) {
       syncShippingField(el, true);
     });
     el.addEventListener("input", () => {
+      markCheckoutShippingAsTemporary();
       if (dirtyShipFields.has(el.id)) syncShippingField(el, true);
     });
+  });
+
+  profileSelect?.addEventListener("change", () => {
+    if (profileSelect.value === "temporary") return;
+    const profile = getShippingProfile(profileSelect.value);
+    if (!profile) return;
+    fillCheckoutShipping(profile);
+    [recipientEl, phoneEl, addressEl].forEach((el) => {
+      if (!el) return;
+      dirtyShipFields.delete(el.id);
+      el.setAttribute("aria-invalid", "false");
+      el.classList.remove("user-invalid-fallback");
+      el.removeAttribute("aria-describedby");
+    });
+  });
+
+  document.getElementById("manageShippingProfilesBtn")?.addEventListener("click", () => {
+    openSettingsModal();
   });
 
   document.getElementById("fillSelfPickupBtn")?.addEventListener("click", () => {
     if (!addressEl) return;
     addressEl.value = `大理苍洱《乡集》${s.boothId || ""} ${s.name} 摊前自提`;
+    markCheckoutShippingAsTemporary();
     dirtyShipFields.add(addressEl.id);
     syncShippingField(addressEl, true);
     addressEl.focus();
@@ -749,7 +945,7 @@ function openStallDetail(stallId) {
     const orderNote = document.getElementById("orderNoteInput")?.value.trim() || "";
 
     state.shippingInfo = { recipient, phone, address };
-    localStorage.setItem("xiangji_shipping_info", JSON.stringify(state.shippingInfo));
+    localStorage.setItem(LEGACY_SHIPPING_KEY, JSON.stringify(state.shippingInfo));
 
     pendingRice.add(s.id);
     orderButton.disabled = true;
@@ -804,7 +1000,7 @@ async function likeStall(stallId) {
     if (btn) btn.classList.add("liked");
     const pos = mapRenderer?.getStallScreenPos(stall);
     if (pos) mapRenderer?.addRipple(pos.x, pos.y, "#c98b2d");
-    renderFieldLamps();
+    renderHardwareVoiceFeedback();
     showToast(`已点赞支持「${stall.name}」，硬件已播报「有人给我们点赞啦」`);
   }
 }
@@ -859,7 +1055,6 @@ async function checkoutStallOrder(stallId, items, shipping = {}) {
         fromTop: hadRice,
         label: `下单 ${totalRice} 稻米`,
       });
-      renderFieldLamps();
       showToast(`已下单「${orderSummary}」（${totalRice} 稻米），已存入「我的订单」`);
     }
     return;
@@ -948,6 +1143,217 @@ function renderOrdersModalContent() {
   });
 }
 
+function openSettingsModal() {
+  state.pendingDeleteShippingProfileId = "";
+  renderAddressBook();
+  openDialog("settingsDialog");
+}
+
+function resetAddressEditor() {
+  state.editingShippingProfileId = "";
+  const form = document.getElementById("addressBookForm");
+  if (!form) return;
+  form.reset();
+  form.hidden = true;
+  form.querySelectorAll("[aria-invalid]").forEach((field) => {
+    field.setAttribute("aria-invalid", "false");
+    field.classList.remove("user-invalid-fallback");
+    field.removeAttribute("aria-describedby");
+  });
+}
+
+function openAddressEditor(profileId = "") {
+  if (!profileId && state.shippingProfiles.length >= 20) {
+    showToast("当前设备最多保存 20 条收件信息");
+    return;
+  }
+  state.pendingDeleteShippingProfileId = "";
+  state.editingShippingProfileId = profileId;
+  const profile = profileId ? getShippingProfile(profileId) : null;
+  const form = document.getElementById("addressBookForm");
+  const title = document.getElementById("addressEditorTitle");
+  const recipient = document.getElementById("addressRecipientInput");
+  const phone = document.getElementById("addressPhoneInput");
+  const address = document.getElementById("addressStreetInput");
+  const defaultInput = document.getElementById("addressDefaultInput");
+  if (!form || !recipient || !phone || !address || !defaultInput) return;
+
+  form.hidden = false;
+  title.textContent = profile ? "编辑收件信息" : "新增收件信息";
+  recipient.value = profile?.recipient || "";
+  phone.value = profile?.phone || "";
+  address.value = profile?.address || "";
+  defaultInput.checked = profile
+    ? profile.id === state.defaultShippingProfileId
+    : state.shippingProfiles.length === 0;
+  form.querySelectorAll("[aria-invalid]").forEach((field) => {
+    field.setAttribute("aria-invalid", "false");
+    field.classList.remove("user-invalid-fallback");
+    field.removeAttribute("aria-describedby");
+  });
+  renderAddressBook();
+  requestAnimationFrame(() => recipient.focus());
+}
+
+const ADDRESS_FIELD_ERRORS = {
+  addressRecipientInput: "addressRecipientError",
+  addressPhoneInput: "addressPhoneError",
+  addressStreetInput: "addressStreetError",
+};
+
+function syncAddressEditorField(field, force = false) {
+  if (!field) return false;
+  const valid = field.value.trim().length > 0 && field.checkValidity();
+  const shouldShowError = !valid && (force || field.getAttribute("aria-invalid") === "true");
+  const errorId = ADDRESS_FIELD_ERRORS[field.id];
+  field.setAttribute("aria-invalid", shouldShowError ? "true" : "false");
+  field.classList.toggle("user-invalid-fallback", shouldShowError);
+  if (errorId && shouldShowError) field.setAttribute("aria-describedby", errorId);
+  else field.removeAttribute("aria-describedby");
+  return valid;
+}
+
+function renderAddressBook() {
+  const list = document.getElementById("addressBookList");
+  if (!list) return;
+  updateAddressBookCount();
+  const addButton = document.getElementById("addAddressBtn");
+  if (addButton) {
+    addButton.disabled = state.shippingProfiles.length >= 20;
+    addButton.title = addButton.disabled ? "当前设备最多保存 20 条收件信息" : "";
+  }
+
+  if (!state.shippingProfiles.length) {
+    list.innerHTML = `
+      <div class="address-empty-state">
+        <strong>还没有保存收件信息</strong>
+        <span>新增后，下单时可直接选择并自动填入。</span>
+      </div>
+    `;
+    return;
+  }
+
+  list.innerHTML = state.shippingProfiles
+    .map((profile) => {
+      const isDefault = profile.id === state.defaultShippingProfileId;
+      const confirmingDelete = profile.id === state.pendingDeleteShippingProfileId;
+      return `
+        <article class="address-book-row" data-address-id="${escapeHtml(profile.id)}">
+          <div class="address-book-copy">
+            <div class="address-book-title">
+              <strong>${escapeHtml(profile.recipient)}</strong>
+              <span class="tabular">${escapeHtml(profile.phone)}</span>
+              ${isDefault ? '<span class="status-tag">默认</span>' : ""}
+            </div>
+            <p>${escapeHtml(profile.address)}</p>
+          </div>
+          <div class="address-book-actions">
+            ${
+              isDefault
+                ? ""
+                : `<button type="button" class="text-link-btn address-default-btn" data-address-id="${escapeHtml(profile.id)}">设为默认</button>`
+            }
+            <button type="button" class="text-link-btn address-edit-btn" data-address-id="${escapeHtml(profile.id)}" aria-label="编辑 ${escapeHtml(profile.recipient)} 的收件信息">编辑</button>
+            <button type="button" class="text-link-btn danger-link address-delete-btn" data-address-id="${escapeHtml(profile.id)}" aria-label="删除 ${escapeHtml(profile.recipient)} 的收件信息">删除</button>
+          </div>
+          ${
+            confirmingDelete
+              ? `<div class="address-delete-confirm" role="group" aria-label="确认删除 ${escapeHtml(profile.recipient)} 的收件信息">
+                  <span>删除后不能恢复。</span>
+                  <button type="button" class="address-delete-cancel-btn">取消</button>
+                  <button type="button" class="danger address-delete-confirm-btn" data-address-id="${escapeHtml(profile.id)}">确认删除</button>
+                </div>`
+              : ""
+          }
+        </article>
+      `;
+    })
+    .join("");
+
+  list.querySelectorAll(".address-default-btn").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.defaultShippingProfileId = button.dataset.addressId;
+      persistShippingBook();
+      renderAddressBook();
+      showToast("已设为默认收件信息");
+    });
+  });
+
+  list.querySelectorAll(".address-edit-btn").forEach((button) => {
+    button.addEventListener("click", () => openAddressEditor(button.dataset.addressId));
+  });
+
+  list.querySelectorAll(".address-delete-btn").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.pendingDeleteShippingProfileId = button.dataset.addressId;
+      renderAddressBook();
+      list.querySelector(".address-delete-cancel-btn")?.focus();
+    });
+  });
+
+  list.querySelector(".address-delete-cancel-btn")?.addEventListener("click", () => {
+    state.pendingDeleteShippingProfileId = "";
+    renderAddressBook();
+  });
+
+  list.querySelector(".address-delete-confirm-btn")?.addEventListener("click", (event) => {
+    const profileId = event.currentTarget.dataset.addressId;
+    state.shippingProfiles = state.shippingProfiles.filter((item) => item.id !== profileId);
+    if (state.editingShippingProfileId === profileId) resetAddressEditor();
+    state.pendingDeleteShippingProfileId = "";
+    persistShippingBook();
+    renderAddressBook();
+    showToast("收件信息已删除");
+  });
+}
+
+function handleAddressBookSubmit(event) {
+  event.preventDefault();
+  const recipient = document.getElementById("addressRecipientInput");
+  const phone = document.getElementById("addressPhoneInput");
+  const address = document.getElementById("addressStreetInput");
+  const defaultInput = document.getElementById("addressDefaultInput");
+  const fields = [recipient, phone, address];
+  const firstInvalid = fields.find((field) => !syncAddressEditorField(field, true));
+  if (firstInvalid) {
+    firstInvalid.focus();
+    showToast("请补全收件人、手机号和收件地址");
+    return;
+  }
+
+  const existing = getShippingProfile(state.editingShippingProfileId);
+  if (!existing && state.shippingProfiles.length >= 20) {
+    showToast("当前设备最多保存 20 条收件信息");
+    return;
+  }
+  const now = Date.now();
+  const profile = normalizeShippingAddress({
+    id: existing?.id || createShippingAddressId(),
+    recipient: recipient.value,
+    phone: phone.value,
+    address: address.value,
+    createdAt: existing?.createdAt || now,
+    updatedAt: now,
+  });
+  if (!profile) return;
+
+  if (existing) {
+    state.shippingProfiles = state.shippingProfiles.map((item) =>
+      item.id === existing.id ? profile : item
+    );
+  } else {
+    state.shippingProfiles = [...state.shippingProfiles, profile];
+  }
+  if (defaultInput.checked || !state.defaultShippingProfileId) {
+    state.defaultShippingProfileId = profile.id;
+  }
+
+  persistShippingBook();
+  resetAddressEditor();
+  renderAddressBook();
+  showToast(existing ? "收件信息已更新" : "收件信息已保存");
+}
+
 function openFavoritesModal() {
   renderFavoritesModalContent();
   openDialog("favoritesDialog");
@@ -967,7 +1373,7 @@ function renderFavoritesModalContent() {
   }
 
   if (!favStalls.length) {
-    listEl.innerHTML = `<div class="meta" style="padding:18px 0;">还没有收藏的摊位，在地图点击任意摊位，点亮右上角星标即可收存。</div>`;
+    listEl.innerHTML = `<div class="meta" style="padding:18px 0;">还没有收藏的摊位，在地图点击任意摊位，再点右上角星标即可收存。</div>`;
     return;
   }
 
@@ -1139,8 +1545,8 @@ function openQrStandeeModal(boothId = "") {
   const hintEl = document.getElementById("qrBoothHint");
   if (hintEl) {
     hintEl.textContent = cleanBooth
-      ? `已选定空闲展位 ${cleanBooth} · 手机扫码填表后即刻点亮该展位`
-      : "手机扫码填写摊位信息，提交后大屏活地图自动亮起风灯";
+      ? `已选定空闲展位 ${cleanBooth} · 手机扫码填表后即刻上架该展位`
+      : "手机扫码填写摊位信息，提交后即刻上架大屏活地图";
   }
 
   document.getElementById("onboardDirectUrl").textContent = onboardUrl;
@@ -1180,7 +1586,7 @@ function downloadStandeeImage() {
 
   ctx.fillStyle = "#495b4e";
   ctx.font = "22px sans-serif";
-  ctx.fillText("大理乡建市集活地图 · 扫码 10 秒点亮你的风物灯笼", 360, 176);
+  ctx.fillText("大理乡建市集活地图 · 扫码 10 秒上架你的风物摊位", 360, 176);
 
   const qrTemp = document.createElement("canvas");
   drawQRToCanvas(qrTemp, onboardUrl, {
@@ -1364,7 +1770,7 @@ function drawStallPoster(stall) {
   ctx.lineWidth = 1.8;
   ctx.strokeRect(40, 40, W - 80, H - 80);
 
-  // 顶部刊头、乡建 DAO 官方像素印章与篆刻红章
+  // 顶部刊头、乡建DAO官方像素印章与篆刻红章
   if (daoLogoImg.complete && daoLogoImg.naturalWidth > 0) {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
@@ -1435,10 +1841,10 @@ function drawStallPoster(stall) {
 
   ctx.fillStyle = "#fdfaf2";
   ctx.font = 'bold 25px "Noto Serif SC", "Songti SC", serif';
-  ctx.fillText("扫码进入《乡集》点亮本摊", 94, 778);
+  ctx.fillText("扫码进入《乡集》支持本摊", 94, 778);
   ctx.fillStyle = "#f2d399";
   ctx.font = "17.5px sans-serif";
-  ctx.fillText("送 1 粒稻米温热风灯 · 接任务结识摊主", 94, 822);
+  ctx.fillText("送 1 粒稻米增加热度 · 接任务结识摊主", 94, 822);
   ctx.fillStyle = "rgba(255,255,255,0.82)";
   ctx.font = "15px sans-serif";
   ctx.fillText(
@@ -1450,7 +1856,7 @@ function drawStallPoster(stall) {
   );
 }
 
-// 纯文字「分享到乡建 DAO 社区动态」弹窗
+// 纯文字「分享到乡建DAO社区动态」弹窗
 function openShareModal(stallId = null) {
   state.sharingStallId = stallId;
   state.pendingShareKey = "";
@@ -1462,7 +1868,7 @@ function openShareModal(stallId = null) {
   const linkedBox = document.getElementById("shareLinkedStallBox");
 
   if (stall) {
-    input.value = `在大理《乡集》偶遇了来自「${stall.node}」的【${stall.name}】！${stall.story.slice(0, 68)} 欢迎大家用稻米点亮支持～ #乡建DAO #大理乡集`;
+    input.value = `在大理《乡集》偶遇了来自「${stall.node}」的【${stall.name}】！${stall.story.slice(0, 68)} 欢迎大家用稻米支持、为摊位增加热度～ #乡建DAO #大理乡集`;
     linkedBox.hidden = false;
     linkedBox.innerHTML = `
       <div style="display:flex;justify-content:space-between;gap:8px;font-weight:600;color:var(--moss-dark);margin-bottom:2px;">
@@ -1472,7 +1878,7 @@ function openShareModal(stallId = null) {
       <div class="meta">${escapeHtml(getPublicOrigin())}/?stall=${escapeHtml(stall.id)}</div>
     `;
   } else {
-    input.value = `正在大理逛《乡集》乡建市集！五湖四海的合作社与新农人聚在苍山洱海间，做互助任务还能领稻米点亮摊头风灯 #乡建DAO #大理乡集`;
+    input.value = `正在大理逛《乡集》乡建市集！五湖四海的合作社与新农人聚在苍山洱海间，做互助任务还能领稻米、为喜欢的摊位增加热度 #乡建DAO #大理乡集`;
     linkedBox.hidden = true;
   }
 
@@ -1524,7 +1930,7 @@ async function handleConfirmShare() {
           : "动态已发布到 xjdao.net 乡建广场"
       );
     } else {
-      showToast("动态预览已记录（登录乡建 DAO 后将直接公开发布到广场）");
+      showToast("动态预览已记录（登录乡建DAO后将直接公开发布到广场）");
     }
   }
 }
@@ -1649,6 +2055,10 @@ function bindGlobalUI() {
       if (dlg.id === "detailDialog") {
         state.selectedStallId = null;
         renderAll();
+      } else if (dlg.id === "settingsDialog") {
+        state.pendingDeleteShippingProfileId = "";
+        resetAddressEditor();
+        refreshCheckoutAddressSelector();
       }
     });
   });
@@ -1717,7 +2127,7 @@ function bindGlobalUI() {
     state.auth.loggedIn = false;
     state.auth.user = null;
     renderAuthHeader();
-    showToast("已退出乡建 DAO 登录");
+    showToast("已退出乡建DAO登录");
   };
 
   document.getElementById("semiLoginActionBtn").onclick = () => {
@@ -1830,6 +2240,21 @@ function bindGlobalUI() {
     hideMenuPopover();
     openOrdersModal();
   };
+
+  document.getElementById("openSettingsBtn").onclick = () => {
+    hideMenuPopover();
+    openSettingsModal();
+  };
+  document.getElementById("addAddressBtn").onclick = () => openAddressEditor();
+  document.getElementById("cancelAddressEditBtn").onclick = resetAddressEditor;
+  document.getElementById("addressBookForm").addEventListener("submit", handleAddressBookSubmit);
+  ["addressRecipientInput", "addressPhoneInput", "addressStreetInput"].forEach((id) => {
+    const field = document.getElementById(id);
+    field?.addEventListener("blur", () => syncAddressEditorField(field, true));
+    field?.addEventListener("input", () => {
+      if (field.getAttribute("aria-invalid") === "true") syncAddressEditorField(field, false);
+    });
+  });
 
   document.getElementById("openFavsBtn").onclick = () => {
     hideMenuPopover();
@@ -1963,7 +2388,7 @@ async function init() {
   const semiError = qs.get("semi_error");
   const missingVars = qs.get("missing") || "";
   const riceStatus = qs.get("rice_status");
-  const litStall = qs.get("lit_stall");
+  const supportedStall = qs.get("supported_stall") || qs.get("lit_stall");
   const txId = qs.get("tx_id");
   const walletMode = qs.get("wallet_mode");
   const orderSummary = qs.get("order_summary") || "";
@@ -1975,7 +2400,7 @@ async function init() {
   }
 
   if (authStatus === "ok") {
-    showToast(`已登录乡建 DAO（${getActorName()}）`);
+    showToast(`已登录乡建DAO（${getActorName()}）`);
     window.history.replaceState({}, "", "/");
   } else if (semiStatus === "ok") {
     const semiName = state.auth.semiUser?.handle || state.auth.semiUser?.sub || "Semi 伙伴";
@@ -1987,7 +2412,7 @@ async function init() {
       : "（请检查 Vercel Production 环境变量并 Redeploy）";
     const errMsgMap = {
       not_configured: `服务端未读取到 OAuth 凭证${missingDesc}`,
-      access_denied: "已取消乡建 DAO 登录授权",
+      access_denied: "已取消乡建DAO登录授权",
       invalid_state: "登录校验已过期，请重新点击登录",
       token_exchange_failed: "换取登录令牌失败，请核对 client_secret 与回调地址",
     };
@@ -2005,17 +2430,17 @@ async function init() {
     };
     showToast(semiErrMap[semiError] || `Semi 登录提示：${semiError}`);
     window.history.replaceState({}, "", "/");
-  } else if (riceStatus === "succeeded" && litStall) {
-    const s = state.stalls.find((x) => x.id === litStall);
+  } else if (riceStatus === "succeeded" && supportedStall) {
+    const s = state.stalls.find((x) => x.id === supportedStall);
     setTimeout(() => {
-      mapRenderer?.triggerRiceFlight(litStall, {
+      mapRenderer?.triggerRiceFlight(supportedStall, {
         count: 6,
         label: "下单支付成功",
       });
-      if (s) openStallDetail(litStall);
+      if (s) openStallDetail(supportedStall);
       const destMsg =
         walletMode === "vendor_direct" ? "稻米已直达摊主钱包" : "核验通过";
-      const orderDesc = orderSummary ? `「${orderSummary}」已下单` : `已支持「${s?.name || litStall}」`;
+      const orderDesc = orderSummary ? `「${orderSummary}」已下单` : `已支持「${s?.name || supportedStall}」`;
       showToast(
         `${orderDesc}（${destMsg}${txId ? ` · 交易号 ${txId.slice(0, 8)}…` : ""}），可在「我的订单」查看`
       );

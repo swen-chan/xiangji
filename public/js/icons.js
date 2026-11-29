@@ -20,5 +20,5 @@ export function resolveStallIconName(stallOrId, category = "") {
   if (cat === "美食饮品") return "tea";
   if (cat === "手作器物") return "craft";
   if (cat === "生态农产") return "wheat";
-  return "lantern";
+  return "sprout";
 }

@@ -1,214 +1,214 @@
-# 《乡集》硬件开发板联调交接文档（给硬件工程师）
+# 《乡集》硬件双向联动交接文档
 
-你好！前端与 Vercel 云端接口已经全部就绪。本文档包含你独立完成 **实体摊头灯笼 / 开发板（ESP32 等）** 联调所需的全部接口、自测方法与可直接烧录的示例代码，无需等待前端同学在线即可独立调通。
+本文档面向现场硬件与互动装置开发者。当前联动不包含灯光装置，只有两条明确的数据流：
 
----
+1. **线上 → 线下语音**：游客在网页点赞某个摊位后，摊位硬件拉取待播报内容并播放「有人给我们点赞啦」。
+2. **线下 → 线上热度**：现场触发「我的喜欢」或扫码支付 1 稻米后，硬件把事件及摊位 ID 回传，网页中的对应摊位热度随共享状态更新。
 
-## 一、 核心联动机制（30 秒看懂）
+线上公网地址：`https://xiangjizhi.vercel.app`。以下示例默认使用 A01 的 `stall-puhan`，实际接线时替换为设备绑定的摊位 ID。
 
-当现场观众在《乡集》网页上完成以下任一动作时，云端会为对应摊位点亮一次硬件脉冲信号：
-1. 在 `xjdao.net` 收银台完成真实稻米支付回跳核验成功；
-2. 在未绑密钥的摊位点击「送 1 粒稻米点亮摊位」（演示模式点亮）；
-3. 直接点击网页地图左下角硬件状态栏里的 **「试亮灯」** 按钮（专为硬件联调留的快捷开关！）。
+## 一、线上点赞触发线下语音
 
-**硬件侧只需做一件事**：每隔 **1.5 ~ 2 秒** 轮询一次下方的 `GET` 接口。当读到 `"trigger": true` 时，控制实体 LED 灯带/灯笼执行亮灯或呼吸灯动效即可。
+### 1. 硬件轮询待播报语音
 
-> **防重复亮灯机制**：服务端采用 **「读后即焚（自动复位）」** 设计——你的硬件板子一旦读到一次 `"trigger": true`，服务端会立即自动把 `trigger` 重置回 `false`，你无需再发回执请求！
-> *(注：网页前端自带的数字孪生指示灯使用的是 `?peek=1` 只读观察模式，**绝对不会抢走或消耗掉你硬件板子的 `trigger` 信号**，请放心同时打开网页联调。)*
-
----
-
-## 二、 接口规范与摊位 ID 对照表
-
-线上公网部署域名已就绪：**`https://xiangjizhi.vercel.app`**（本地跑 `node dev.mjs` 调试则为 `http://局域网IP:3000`）。
-
-### 1. 硬件轮询接口（ESP32 调用此接口）
 ```http
-GET https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan
+GET /api/hardware-pulse?stall_id=stall-puhan
 ```
-- **注意**：硬件调用时 **不要** 带 `peek=1` 参数。
-- **平时空闲响应（HTTP 200）**：
-  ```json
-  {
-    "stall_id": "stall-puhan",
-    "trigger": false,
-    "count": 2,
-    "lastLitAt": 1764380123456
-  }
-  ```
-- **有人点亮摊位时的响应（HTTP 200）**：
-  ```json
-  {
-    "stall_id": "stall-puhan",
-    "trigger": true,
-    "count": 3,
-    "lastLitAt": 1764380199000
-  }
-  ```
-  - **判断逻辑建议**：只要满足 `trigger == true`（或者对比发现 `count` 比上一次记录的值变大了），就触发实体灯亮起！
 
-### 2. 手动触发测试接口（无需走支付流程，随时自测）
-```http
-POST https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan
-```
-返回：
+设备从未收到播报时：
+
 ```json
-{ "ok": true, "stallId": "stall-puhan", "message": "Pulse triggered" }
+{
+  "stall_id": "stall-puhan",
+  "trigger": false,
+  "event": "idle",
+  "speech": "",
+  "count": 0,
+  "lastTriggeredAt": null
+}
 ```
 
-### 3. 内置固定展位与 `stall_id` 对照表
+有新点赞：
 
-路演主设备建议优先绑定 **`stall-puhan`（A01 展位）** 或 **`stall-tea`（B02 中央展位）**：
+```json
+{
+  "stall_id": "stall-puhan",
+  "trigger": true,
+  "event": "online_like",
+  "speech": "有人给我们点赞啦",
+  "count": 3,
+  "lastTriggeredAt": 1764380199000
+}
+```
 
-| 展位号 | 摊位名称 | `stall_id` 参数值 | 备注 |
-| :--- | :--- | :--- | :--- |
-| **A01** | 🌾 蒲韩风物小摊 | `stall-puhan` | **默认主联调摊位**（未选摊位直接点网页「⚡ 试亮灯」默认触发它） |
-| **B02** | 🍵 山野古树茶寮 | `stall-tea` | 集市正中央展位 |
-| **A03** | 🌱 老种子交换驿站 | `stall-seed` | 北街农产展位 |
-| **B04** | 🍄 苍山菌菇实验室 | `stall-mushroom` | 东侧农产展位 |
-| **C01** | 🧵 草木蓝染工坊 | `stall-dye` | 南街手作展位 |
-| **C03** | ☕ 高黎贡小粒手冲车 | `stall-coffee` | 南街咖啡展位 |
+当 `trigger` 为 `true` 时播放 `speech`。普通 GET 读取成功后会消费该消息，再次读取会得到 `trigger: false`，避免重复播报。`count` 单调增加，也可用作设备侧去重依据。
 
----
+消息被消费后，`event`、`speech`、`count` 与 `lastTriggeredAt` 会继续保留，只有 `trigger` 变为 `false`；设备应只以 `trigger` 判断是否播放。
 
-## 三、 上电前先用电脑终端 10 秒自测
+调试页面如需只读观察而不消费消息，可以增加 `peek=1`：
 
-打开终端，把下面域名换成线上 Vercel 域名跑一下，确认云端收发完全正常：
+```http
+GET /api/hardware-pulse?stall_id=stall-puhan&peek=1
+```
+
+### 2. 不经过网页，手动模拟线上点赞
+
+```http
+POST /api/hardware-pulse?stall_id=stall-puhan&event=online_like
+Content-Type: application/json
+
+{"speech":"有人给我们点赞啦"}
+```
+
+`event=like` 作为旧版兼容别名仍可使用。
+
+## 二、线下互动同步线上热度
+
+### 1. 现场「我的喜欢」
+
+```http
+POST /api/hardware-pulse?stall_id=stall-puhan&event=offline_like
+```
+
+响应示例：
+
+```json
+{
+  "ok": true,
+  "stallId": "stall-puhan",
+  "event": "offline_like",
+  "heat": 15,
+  "boost": 1,
+  "message": "线下「我的喜欢」已同步，线上摊位热度上升"
+}
+```
+
+### 2. 现场扫码支付 1 稻米
+
+```http
+POST /api/hardware-pulse?stall_id=stall-puhan&event=offline_rice
+```
+
+响应示例：
+
+```json
+{
+  "ok": true,
+  "stallId": "stall-puhan",
+  "event": "offline_rice",
+  "heat": 17.5,
+  "boost": 2.5,
+  "message": "线下扫码支付 1 稻米已同步，线上摊位热度上升"
+}
+```
+
+旧版 demo 的 `event=wave` 或不带 `event` 的 POST 会按一次 `offline_like` 处理，便于旧设备平滑升级。新设备必须显式发送 `offline_like` 或 `offline_rice`。
+
+## 三、默认摊位 ID
+
+| 展位 | 摊位名称 | `stall_id` |
+| :--- | :--- | :--- |
+| A01 | 帮帮乡味生活馆 | `stall-puhan` |
+| A02 | 穆亩 MUMU 农场 | `stall-mumu` |
+| A03 | 老种子交换驿站 | `stall-seed` |
+| B01 | 喜洲古法红糖铺 | `stall-sugar` |
+| B02 | 山野古树茶寮 | `stall-tea` |
+| B03 | 乡建稻米兑换驿站 | `stall-rice-hub` |
+| B04 | 苍山菌菇实验室 | `stall-mushroom` |
+| C01 | 草木蓝染工坊 | `stall-dye` |
+| C02 | 瓦猫柴烧土陶坊 | `stall-pottery` |
+| C03 | 高黎贡小粒手冲车 | `stall-coffee` |
+
+## 四、联调自测
 
 ```bash
-# 1. 模拟有人点亮 A01 摊位（触发脉冲）
-curl -X POST "https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan"
+# 1. 模拟网页给 A01 点赞，生成一条待播报语音
+curl -X POST "https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan&event=online_like" \
+  -H "Content-Type: application/json" \
+  -d '{"speech":"有人给我们点赞啦"}'
 
-# 2. 模拟 ESP32 第 1 次轮询读取（此时应看到 "trigger": true）
+# 2. 模拟硬件读取并消费语音，应看到 trigger=true 与 speech
 curl "https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan"
 
-# 3. 模拟 ESP32 第 2 次轮询读取（此时应自动复位为 "trigger": false）
+# 3. 再次读取，应看到 trigger=false
 curl "https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan"
+
+# 4. 模拟现场「我的喜欢」，响应中的 heat 应上升
+curl -X POST "https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan&event=offline_like"
+
+# 5. 模拟现场扫码支付 1 稻米，响应中的 heat 应再次上升
+curl -X POST "https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan&event=offline_rice"
 ```
 
-或者更简单：**直接打开线上网页 → 点击地图左下角的「⚡ 试亮灯」按钮**，你的开发板在 2 秒内就会收到 `"trigger": true`！
+随后刷新网页或等待前端下一次状态轮询，对应摊位会显示新的热度。
 
----
+## 五、ESP32 参考骨架
 
-## 四、 ESP32 参考代码（直接改 WiFi 与域名即可烧录）
-
-### 方案 A：Arduino C++（ESP32 标准开发板）
-
-> 已内置 `client.setInsecure()` 跳过繁琐的 HTTPS 根证书校验，可直接请求 Vercel 的 `https://` 地址。
+设备需要实现两个动作：周期拉取并播放语音，以及在现场交互发生时 POST 对应事件。具体 TTS、音频模块或按钮接线由现场硬件方案决定。
 
 ```cpp
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 
-// ====== 修改以下 3 项配置 ======
-const char* WIFI_SSID     = "你的现场热点名称";
-const char* WIFI_PASS     = "你的现场热点密码";
-const char* PULSE_API_URL = "https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan";
+const char* WIFI_SSID = "现场热点";
+const char* WIFI_PASS = "现场密码";
+const char* BASE_URL = "https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan";
 
-// 灯笼引脚（ESP32 板载蓝灯通常为 GPIO 2，外接继电器/LED 灯带请按实际接线修改）
-const int LANTERN_PIN = 2;
+void announceSpeech(const String& body) {
+  // 在此解析 speech 并交给实际 TTS / 音频模块。
+  // 默认文案固定为「有人给我们点赞啦」，也可直接播放预置音频。
+  Serial.println("[乡集] 收到线上点赞：有人给我们点赞啦");
+}
 
-int lastCount = -1;
-unsigned long lanternOffAt = 0;
+void postOfflineEvent(const char* eventName) {
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  String url = String(BASE_URL) + "&event=" + eventName;
+  if (http.begin(client, url)) {
+    http.addHeader("Content-Type", "application/json");
+    int code = http.POST("{}");
+    Serial.printf("[乡集] 回传 %s，HTTP %d\n", eventName, code);
+    http.end();
+  }
+}
 
-void triggerLanternEffect() {
-  Serial.println("[乡集] 收到点亮信号！点亮实体摊头灯笼...");
-  digitalWrite(LANTERN_PIN, HIGH);
-  // 保持常亮 6 秒（你也可以在这里改成 PWM 暖光呼吸灯或驱动 WS2812 灯带）
-  lanternOffAt = millis() + 6000;
+void pollOnlineLikes() {
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  if (http.begin(client, BASE_URL)) {
+    http.setTimeout(4000);
+    int code = http.GET();
+    if (code == 200) {
+      String body = http.getString();
+      if (body.indexOf("\"trigger\":true") >= 0) announceSpeech(body);
+    }
+    http.end();
+  }
 }
 
 void setup() {
   Serial.begin(115200);
-  pinMode(LANTERN_PIN, OUTPUT);
-  digitalWrite(LANTERN_PIN, LOW);
-
-  WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
-  Serial.print("正在连接 WiFi");
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(400);
-    Serial.print(".");
-  }
-  Serial.println("\nWiFi 已连接！IP: " + WiFi.localIP().toString());
+  while (WiFi.status() != WL_CONNECTED) delay(400);
 }
 
 void loop() {
-  // 到时间自动熄灭（或恢复低亮度待机微光）
-  if (lanternOffAt > 0 && millis() > lanternOffAt) {
-    digitalWrite(LANTERN_PIN, LOW);
-    lanternOffAt = 0;
-    Serial.println("🏮 灯笼恢复待机状态");
-  }
+  if (WiFi.status() == WL_CONNECTED) pollOnlineLikes();
 
-  if (WiFi.status() == WL_CONNECTED) {
-    WiFiClientSecure client;
-    client.setInsecure(); // 免配根证书直接访问 Vercel HTTPS
+  // 现场「我的喜欢」触发时调用：postOfflineEvent("offline_like");
+  // 现场确认支付 1 稻米后调用：postOfflineEvent("offline_rice");
 
-    HTTPClient http;
-    if (http.begin(client, PULSE_API_URL)) {
-      http.setTimeout(4000);
-      int code = http.GET();
-      if (code == 200) {
-        String body = http.getString();
-        // 轻量解析，无需安装第三方 ArduinoJson 库也能跑
-        bool isTrigger = body.indexOf("\"trigger\":true") >= 0;
-        if (isTrigger) {
-          triggerLanternEffect();
-        }
-      } else {
-        Serial.printf("轮询返回状态码: %d\n", code);
-      }
-      http.end();
-    }
-  } else {
-    WiFi.reconnect();
-  }
-
-  // 建议保持 1.5 ~ 2 秒轮询一次：响应快，且能让 Vercel 云函数保持热启动状态不丢内存
   delay(1600);
 }
 ```
 
-### 方案 B：MicroPython（ESP32 / Pico W）
+## 六、联调注意事项
 
-```python
-import network, urequests, time
-from machine import Pin
-
-WIFI_SSID = "你的现场热点名称"
-WIFI_PASS = "你的现场热点密码"
-API_URL   = "https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=stall-puhan"
-
-led = Pin(2, Pin.OUT)
-
-wlan = network.WLAN(network.STA_IF)
-wlan.active(True)
-wlan.connect(WIFI_SSID, WIFI_PASS)
-while not wlan.isconnected():
-    time.sleep(0.4)
-print("WiFi connected:", wlan.ifconfig())
-
-while True:
-    try:
-        r = urequests.get(API_URL)
-        data = r.json()
-        r.close()
-        if data.get("trigger"):
-            print("🏮 收到点亮脉冲！count =", data.get("count"))
-            led.value(1)
-            time.sleep(5)
-            led.value(0)
-    except Exception as e:
-        print("Poll error:", e)
-    time.sleep(1.6)
-```
-
----
-
-## 五、 现场联调排查小贴士
-
-1. **推荐轮询间隔 `1.5s ~ 2s`**：Vercel 免费版 Serverless 函数在有持续轮询请求时会保持实例常驻（Warm），不会因为冷启动清空内存脉冲状态。
-2. **手机热点频段**：ESP32 仅支持 **2.4GHz Wi-Fi**（若用 iPhone 开热点，请打开「最大兼容性」开关）。
-3. **如何配合路演**：路演时建议把开发板绑在 `stall-puhan`（A01 蒲韩风物小摊）。台上无论是演示真实 `xjdao.net` 扫码付稻米给 A01，还是点左下角「⚡ 试亮灯」，开发板都会在 1~2 秒内同步亮起！
+1. 建议硬件每 1.5–2 秒轮询一次，语音播报后以 `count` 去重。
+2. `offline_rice` 只能在现场确认支付成功后发送，不能仅凭扫码动作发送。
+3. 每台设备固定绑定一个 `stall_id`，不要让用户输入任意摊位 ID。
+4. ESP32 通常只支持 2.4GHz Wi‑Fi；使用手机热点时需开启兼容模式。
+5. `client.setInsecure()` 仅适合黑客松现场联调；长期部署应校验证书或固定可信根证书。

@@ -3,7 +3,7 @@ import {
   ensureHydrated,
   findRawStall,
   getOrder,
-  lightStallRecord,
+  supportStallRecord,
   persistStore,
   readCookie,
   unsealOrderContext,
@@ -89,7 +89,7 @@ export default async function handler(req, res) {
 
     let createdOrder = null;
     if (verified && stallId) {
-      lightStallRecord(
+      supportStallRecord(
         stallId,
         Number(payment.amount) || 1,
         matchedCtx?.actor || "xjdao 赶集伙伴",
@@ -124,7 +124,7 @@ export default async function handler(req, res) {
         ? "verification_failed"
         : payment.status || "pending",
       rice_order_id: String(riceOrderId),
-      lit_stall: stallId,
+      supported_stall: stallId,
       amount: String(payment.amount || "1"),
       wallet_mode: matchedCtx?.walletMode || (stall?._paymentKey ? "vendor_direct" : "env_fallback"),
     });

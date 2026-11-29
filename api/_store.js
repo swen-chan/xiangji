@@ -66,20 +66,21 @@ export function getSemiOAuthConfig() {
   };
 }
 
-// 苍山（西/左）— 大理坝子（中）— 洱海（东/右）正北向上真实地理坐标（共 10 个初始风物摊位 + 2 个空闲入驻展位）
+// 苍山（西/左）— 大理坝子（中）— 洱海（东/右）正北向上真实地理坐标
+// 全部 10 个初始风物摊位 + 2 个空闲入驻展位均落在苍山脚与洱海西岸之间的大理坝子平地走廊（绝不落入洱海水域或深山）
 export const BOOTH_SLOTS = [
-  { boothId: "A02", x: 36.0, y: 22.0 },
-  { boothId: "A03", x: 68.0, y: 21.0 },
-  { boothId: "A01", x: 24.0, y: 37.0 },
-  { boothId: "B02", x: 50.0, y: 34.0 },
-  { boothId: "A04", x: 52.0, y: 20.0 },
-  { boothId: "B01", x: 21.0, y: 56.0 },
-  { boothId: "B03", x: 42.0, y: 50.0 },
-  { boothId: "B04", x: 65.0, y: 47.0 },
-  { boothId: "C01", x: 31.0, y: 74.0 },
-  { boothId: "C03", x: 55.0, y: 69.0 },
-  { boothId: "C02", x: 78.0, y: 66.0 },
-  { boothId: "C04", x: 76.0, y: 80.0 },
+  { boothId: "A02", x: 40.2, y: 23.0 }, // 上关—喜洲北坝子
+  { boothId: "A04", x: 43.2, y: 13.5 }, // 空闲展位：上关北平坝
+  { boothId: "A01", x: 43.6, y: 32.0 }, // 喜洲北坝子（主演示摊位）
+  { boothId: "B01", x: 48.0, y: 39.5 }, // 喜洲半岛东缘
+  { boothId: "C01", x: 43.4, y: 46.5 }, // 周城—银桥西坝
+  { boothId: "B02", x: 47.4, y: 52.5 }, // 银桥滨海平坝
+  { boothId: "B04", x: 44.0, y: 60.5 }, // 银桥苍山脚坝子
+  { boothId: "B03", x: 47.2, y: 68.5 }, // 湾桥—古城北坝中心
+  { boothId: "A03", x: 50.2, y: 75.8 }, // 才村滨湖平坝
+  { boothId: "C03", x: 48.6, y: 83.2 }, // 大理古城西侧
+  { boothId: "C02", x: 55.2, y: 85.2 }, // 龙龛—海西平坝
+  { boothId: "C04", x: 56.2, y: 92.2 }, // 空闲展位：下关北平坝
 ];
 
 const DEFAULT_STALLS = [
@@ -219,11 +220,11 @@ const DEFAULT_STALLS = [
     id: "stall-rice-hub",
     boothId: "B03",
     name: "乡建稻米兑换驿站",
-    node: "大理·乡建 DAO 联合摊",
+    node: "大理·乡建DAO联合摊",
     distance: "市集中心 · 核心服务摊",
     distanceKm: 1,
     originAngle: 12,
-    originLabel: "乡建 DAO 驿站",
+    originLabel: "乡建DAO驿站",
     category: "手作器物",
     icon: "🌾",
     x: 49.0,
@@ -528,7 +529,7 @@ function createInitialStore() {
     orderRecords: [],
     orders: new Map(), // riceOrderId -> { stallId, externalOrderId, amount, paymentKey, pointId, fulfilledTxId, createdAt }
     fulfilledTxIds: new Set(),
-    hardwarePulses: new Map(), // stallId -> { lit: boolean, lastLitAt: number, count: number }
+    hardwarePulses: new Map(), // stallId -> { pending: boolean, lastTriggeredAt: number, count: number, speech: string }
     updatedAt: Date.now(),
   };
 }
@@ -582,20 +583,78 @@ async function redisCmd(command) {
 export async function ensureHydrated() {
   if (!getRedisConfig().enabled) return globalStore;
   const raw = await redisCmd(["GET", REDIS_STATE_KEY]);
+  let catalogDrifted = false;
   if (typeof raw === "string" && raw) {
     try {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed.stalls) && parsed.stalls.length) {
-        const defaultGoodsMap = new Map(DEFAULT_STALLS.map((d) => [d.id, d.goods]));
-        globalStore.stalls = parsed.stalls.map((s) => ({
-          ...s,
-          thumb: s.thumb || DEFAULT_THUMBS[s.id] || s.photo || DEFAULT_PHOTOS[s.id] || "",
-          photo: s.photo || DEFAULT_PHOTOS[s.id] || "",
-          goods:
-            Array.isArray(s.goods) && s.goods.length
-              ? s.goods
-              : structuredClone(defaultGoodsMap.get(s.id) || [{ id: `${s.id}-g1`, name: `${s.name}主打风物`, spec: "市集精选 1 份", price: 5 }]),
-        }));
+        const persistedById = new Map(parsed.stalls.map((stall) => [stall.id, stall]));
+        const canonicalIds = new Set(DEFAULT_STALLS.map((stall) => stall.id));
+        const catalogView = (stall = {}) => ({
+          id: stall.id,
+          boothId: stall.boothId,
+          name: stall.name,
+          node: stall.node,
+          distance: stall.distance,
+          distanceKm: stall.distanceKm,
+          originAngle: stall.originAngle,
+          originLabel: stall.originLabel,
+          category: stall.category,
+          icon: stall.icon,
+          x: stall.x,
+          y: stall.y,
+          ownerName: stall.ownerName,
+          did: stall.did,
+          story: stall.story,
+          photo: stall.photo,
+          thumb: stall.thumb,
+          aiPitch: stall.aiPitch,
+          goods: stall.goods,
+        });
+        catalogDrifted = DEFAULT_STALLS.some(
+          (defaults) =>
+            JSON.stringify(catalogView(persistedById.get(defaults.id))) !==
+            JSON.stringify(catalogView(defaults))
+        );
+
+        // 默认 10 摊位的目录字段以当前代码为准，避免旧 Redis 快照继续保留 6 摊位/14 商品版本。
+        // 仅保留会在运行中变化的热度、衰减时间，以及摊主私有收款配置。
+        const canonicalStalls = DEFAULT_STALLS.map((defaults) => {
+          const persisted = persistedById.get(defaults.id) || {};
+          return {
+            ...structuredClone(defaults),
+            heat: Number.isFinite(Number(persisted.heat))
+              ? Number(persisted.heat)
+              : defaults.heat,
+            daysAgo: Number.isFinite(Number(persisted.daysAgo))
+              ? Number(persisted.daysAgo)
+              : defaults.daysAgo,
+            _paymentKey: String(persisted._paymentKey ?? defaults._paymentKey ?? ""),
+            _pointId: String(persisted._pointId ?? defaults._pointId ?? ""),
+          };
+        });
+
+        // 非默认 ID 视为真实扫码入驻摊位，完整保留；只补足旧记录可能缺失的展示字段。
+        const customStalls = parsed.stalls
+          .filter((stall) => stall?.id && !canonicalIds.has(stall.id))
+          .map((stall) => ({
+            ...stall,
+            thumb: stall.thumb || stall.photo || "",
+            photo: stall.photo || "",
+            goods:
+              Array.isArray(stall.goods) && stall.goods.length
+                ? stall.goods
+                : [
+                    {
+                      id: `${stall.id}-g1`,
+                      name: `${stall.name || "入驻摊位"}主打风物`,
+                      spec: "市集精选 1 份",
+                      price: 5,
+                    },
+                  ],
+          }));
+
+        globalStore.stalls = [...canonicalStalls, ...customStalls];
       }
       if (Array.isArray(parsed.tasks)) globalStore.tasks = parsed.tasks;
       if (Array.isArray(parsed.flows)) globalStore.flows = parsed.flows;
@@ -612,6 +671,9 @@ export async function ensureHydrated() {
         globalStore.updatedAt = parsed.updatedAt;
       }
     } catch {}
+  }
+  if (catalogDrifted) {
+    await persistStore();
   }
   return globalStore;
 }
@@ -658,13 +720,17 @@ export function sanitizeStall(stall) {
 export function getPublicState() {
   const pulses = {};
   for (const [stallId, p] of globalStore.hardwarePulses.entries()) {
+    const pending = Boolean(p.pending ?? p.lit);
+    const lastTriggeredAt = p.lastTriggeredAt || p.lastLitAt || null;
     pulses[stallId] = {
-      active: Boolean(p.lit || (p.lastLitAt && Date.now() - p.lastLitAt < 18000)),
-      pendingHardwareRead: Boolean(p.lit),
-      event: p.event || "like",
+      active: Boolean(pending || (lastTriggeredAt && Date.now() - lastTriggeredAt < 18000)),
+      pendingHardwareRead: pending,
+      event: p.event || "online_like",
       speech: p.speech || "",
       count: p.count || 0,
-      lastLitAt: p.lastLitAt || null,
+      lastTriggeredAt,
+      // 兼容旧版前端读取；新代码使用 lastTriggeredAt。
+      lastLitAt: lastTriggeredAt,
     };
   }
   return {
@@ -708,12 +774,15 @@ export function addStall(input) {
     null;
 
   const angleSeed = Math.floor(Math.random() * 340) - 170;
+  // 超出 12 个预设展位时，仍沿大理坝子中轴线（北西向南东）分配坐标，绝不落入洱海
+  const fallbackY = 24 + Math.random() * 60;
+  const plainCenterX = 41.4 + ((fallbackY - 20) / 70) * 11.2;
   const x = chosenSlot
     ? chosenSlot.x
-    : Math.max(16, Math.min(84, 22 + Math.floor(Math.random() * 56)));
+    : +(plainCenterX + (Math.random() - 0.5) * 2.6).toFixed(1);
   const y = chosenSlot
     ? chosenSlot.y
-    : Math.max(22, Math.min(76, 26 + Math.floor(Math.random() * 48)));
+    : +fallbackY.toFixed(1);
   const boothId = chosenSlot ? chosenSlot.boothId : `D0${globalStore.stalls.length - 11}`;
 
   const ownerName = (input.ownerName || "新农人").trim().slice(0, 20);
@@ -770,7 +839,7 @@ export function addStall(input) {
     fromStallId: stall.id,
     toStallId: "stall-puhan",
     actor: `${ownerName} 入驻市集`,
-    summary: `「${stall.name}」点亮苍洱市集新灯笼`,
+    summary: `「${stall.name}」加入苍洱市集活地图`,
     rice: 2,
     type: "onboard",
     createdAt: Date.now(),
@@ -794,7 +863,7 @@ export function addTask(input) {
     stallId: stall.id,
     targetStallId: input.targetStallId || null,
     stallName: stall.name,
-    stallIcon: stall.icon || "🏮",
+    stallIcon: stall.icon || "🌾",
     title: String(input.title).trim().slice(0, 80),
     reward,
     perk: String(input.perk || "摊主当面致谢与风物分享").trim().slice(0, 50),
@@ -808,7 +877,7 @@ export function addTask(input) {
     id: "bc-" + task.id,
     stallId: stall.id,
     stallName: stall.name,
-    stallIcon: stall.icon || "🏮",
+    stallIcon: stall.icon || "🌾",
     taskId: task.id,
     title: task.title,
     reward: task.reward,
@@ -849,7 +918,7 @@ export function acceptTask(taskId, userName = "赶集伙伴") {
   return { task, flow, reward: task.reward };
 }
 
-export function lightStallRecord(stallId, amount = 1, actor = "赶集伙伴", txId = null, orderMeta = null) {
+export function supportStallRecord(stallId, amount = 1, actor = "赶集伙伴", txId = null, orderMeta = null) {
   if (txId && globalStore.fulfilledTxIds.has(txId)) {
     const existing = findRawStall(stallId);
     return { stall: existing, duplicate: true };
@@ -878,14 +947,16 @@ export function lightStallRecord(stallId, amount = 1, actor = "赶集伙伴", tx
     actor: `${actor} → ${stall.name}`,
     summary,
     rice: Number(amount) || 1,
-    type: "light",
+    type: "rice",
     txId,
     createdAt: Date.now(),
   });
 
-  triggerHardwarePulse(stall.id, { event: "like", speech: "有人给我们点赞啦" });
   return { stall, duplicate: false };
 }
+
+// 兼容旧 Serverless 调用名；新代码统一使用 supportStallRecord。
+export const lightStallRecord = supportStallRecord;
 
 export function likeStallRecord(stallId, actor = "赶集伙伴") {
   const stall = findRawStall(stallId);
@@ -901,19 +972,22 @@ export function likeStallRecord(stallId, actor = "赶集伙伴") {
     actor: `${String(actor || "赶集伙伴").trim().slice(0, 24)} → ${stall.name}`,
     summary: "线上点赞支持，摊头麦克风已播报",
     rice: 0,
-    type: "like",
+    type: "online_like",
     createdAt: Date.now(),
   });
 
-  triggerHardwarePulse(stall.id, { event: "like", speech: "有人给我们点赞啦" });
+  triggerHardwarePulse(stall.id, { event: "online_like", speech: "有人给我们点赞啦" });
   return { stall, speech: "有人给我们点赞啦" };
 }
 
-export function recordHardwareWave(stallId, boost = 1.5) {
+export function recordOfflineInteraction(stallId, event = "offline_like", boost) {
   const stall = findRawStall(stallId);
   if (!stall) return null;
 
-  const delta = Math.max(0.5, Math.min(10, Number(boost) || 1.5));
+  const isRice = event === "offline_rice";
+  const canonicalEvent = isRice ? "offline_rice" : "offline_like";
+  const defaultBoost = isRice ? 2.5 : 1;
+  const delta = Math.max(0.5, Math.min(10, Number(boost) || defaultBoost));
   stall.heat = +(Number(stall.heat || 8) + delta).toFixed(1);
   stall.daysAgo = 0;
 
@@ -921,24 +995,21 @@ export function recordHardwareWave(stallId, boost = 1.5) {
     id: "flow-" + Date.now().toString(36),
     fromStallId: stall.id,
     toStallId: null,
-    actor: "线下摊前挥手",
-    summary: "线下挥手互动，摊位升温",
-    rice: 0,
-    type: "wave",
+    actor: isRice ? "线下扫码支付" : "线下「我的喜欢」",
+    summary: isRice
+      ? "线下扫码支付 1 稻米，线上热度同步上升"
+      : "线下「我的喜欢」，线上热度同步上升",
+    rice: isRice ? 1 : 0,
+    type: canonicalEvent,
     createdAt: Date.now(),
   });
 
-  const prev = globalStore.hardwarePulses.get(stall.id) || { count: 0 };
-  globalStore.hardwarePulses.set(stall.id, {
-    lit: false,
-    lastLitAt: Date.now(),
-    count: prev.count + 1,
-    event: "wave",
-    speech: "",
-  });
-  dirtyPulseIds.add(stall.id);
+  return { stall, heat: stall.heat, event: canonicalEvent, boost: delta };
+}
 
-  return { stall, heat: stall.heat };
+// 兼容旧硬件 demo：原 wave 事件按一次线下「我的喜欢」处理。
+export function recordHardwareWave(stallId, boost = 1) {
+  return recordOfflineInteraction(stallId, "offline_like", boost);
 }
 
 export function addCommunityPost(input) {
@@ -1045,11 +1116,12 @@ export function unsealOrderContext(token) {
 
 export function triggerHardwarePulse(stallId, meta = {}) {
   const prev = globalStore.hardwarePulses.get(stallId) || { count: 0 };
+  const lastTriggeredAt = Date.now();
   globalStore.hardwarePulses.set(stallId, {
-    lit: true,
-    lastLitAt: Date.now(),
+    pending: true,
+    lastTriggeredAt,
     count: prev.count + 1,
-    event: meta.event || "like",
+    event: meta.event || "online_like",
     speech: meta.speech ?? "有人给我们点赞啦",
   });
   dirtyPulseIds.add(stallId);
@@ -1058,18 +1130,28 @@ export function triggerHardwarePulse(stallId, meta = {}) {
 export function consumeHardwarePulse(stallId, peekOnly = false) {
   const pulse = globalStore.hardwarePulses.get(stallId);
   if (!pulse) {
-    return { trigger: false, event: "idle", speech: "", count: 0, lastLitAt: null };
+    return {
+      trigger: false,
+      event: "idle",
+      speech: "",
+      count: 0,
+      lastTriggeredAt: null,
+      lastLitAt: null,
+    };
   }
+  const pending = Boolean(pulse.pending ?? pulse.lit);
+  const lastTriggeredAt = pulse.lastTriggeredAt || pulse.lastLitAt || null;
   const result = {
-    trigger: pulse.lit,
-    event: pulse.event || "like",
+    trigger: pending,
+    event: pulse.event || "online_like",
     speech: pulse.speech || "",
     count: pulse.count,
-    lastLitAt: pulse.lastLitAt,
+    lastTriggeredAt,
+    lastLitAt: lastTriggeredAt,
   };
   // 真实 ESP32 硬件读取时消费 trigger 并发声播报；前端只观察不抢占信号
-  if (pulse.lit && !peekOnly) {
-    globalStore.hardwarePulses.set(stallId, { ...pulse, lit: false });
+  if (pending && !peekOnly) {
+    globalStore.hardwarePulses.set(stallId, { ...pulse, pending: false, lit: false });
   }
   return result;
 }
@@ -1081,25 +1163,42 @@ export async function consumeHardwarePulseAsync(stallId, peekOnly = false) {
   const pulseKey = `xiangji:v2:pulse:${stallId}`;
   const raw = await redisCmd(["GET", pulseKey]);
   if (typeof raw !== "string" || !raw) {
-    return { trigger: false, event: "idle", speech: "", count: 0, lastLitAt: null };
+    return {
+      trigger: false,
+      event: "idle",
+      speech: "",
+      count: 0,
+      lastTriggeredAt: null,
+      lastLitAt: null,
+    };
   }
   try {
     const pulse = JSON.parse(raw);
     globalStore.hardwarePulses.set(stallId, pulse);
+    const pending = Boolean(pulse.pending ?? pulse.lit);
+    const lastTriggeredAt = pulse.lastTriggeredAt || pulse.lastLitAt || null;
     const result = {
-      trigger: Boolean(pulse.lit),
-      event: pulse.event || "like",
+      trigger: pending,
+      event: pulse.event || "online_like",
       speech: pulse.speech || "",
       count: pulse.count || 0,
-      lastLitAt: pulse.lastLitAt || null,
+      lastTriggeredAt,
+      lastLitAt: lastTriggeredAt,
     };
-    if (pulse.lit && !peekOnly) {
-      const consumed = { ...pulse, lit: false };
+    if (pending && !peekOnly) {
+      const consumed = { ...pulse, pending: false, lit: false };
       globalStore.hardwarePulses.set(stallId, consumed);
       await redisCmd(["SET", pulseKey, JSON.stringify(consumed)]);
     }
     return result;
   } catch {
-    return { trigger: false, event: "idle", speech: "", count: 0, lastLitAt: null };
+    return {
+      trigger: false,
+      event: "idle",
+      speech: "",
+      count: 0,
+      lastTriggeredAt: null,
+      lastLitAt: null,
+    };
   }
 }

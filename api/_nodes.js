@@ -343,8 +343,8 @@ export const OFFICIAL_NODES = [
     clusterName: "长三角",
     province: "上海市",
     city: "上海奉贤",
-    lat: 30.838,
-    lng: 121.452,
+    lat: 30.928,
+    lng: 121.456,
     logoUrl: "https://xjdao.xyz/api/attachments/3mtlulvsghtr5",
     description: "上海奉贤柘林海湾村 86 亩朴门自然农业与会员共享菜园。",
     regionKey: "east",
@@ -588,10 +588,10 @@ export function generateSeededMerchants() {
       const r3 = hashSeed(`${node.id}-heat-${i}`);
       const r4 = hashSeed(`${node.id}-days-${i}`);
 
-      // 在节点真实地理坐标周围做自然散落（半径约 3–12 km，避免 10 家重叠成一点）
+      // 在节点真实地理坐标周围做自然散落（半径约 2–6 km，既不重叠也避免沿海节点飘入海中）
       const angle = (i / 10) * Math.PI * 2 + r1 * 0.55;
-      const distLat = 0.022 + r2 * 0.068;
-      const distLng = (0.026 + r1 * 0.078) / Math.max(0.5, Math.cos((node.lat * Math.PI) / 180));
+      const distLat = 0.016 + r2 * 0.038;
+      const distLng = (0.018 + r1 * 0.044) / Math.max(0.5, Math.cos((node.lat * Math.PI) / 180));
       const lat = +(node.lat + Math.sin(angle) * distLat).toFixed(5);
       const lng = +(node.lng + Math.cos(angle) * distLng).toFixed(5);
 

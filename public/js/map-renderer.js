@@ -10,6 +10,38 @@ function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
 }
 
+// WGS-84 → GCJ-02 坐标对齐（匹配高德中文高清矢量底图，国内实测米级精度，数据库仍统一存标准 WGS-84）
+function wgs84ToGcj02(lat, lng) {
+  const numLat = Number(lat);
+  const numLng = Number(lng);
+  if (!Number.isFinite(numLat) || !Number.isFinite(numLng)) return [30.6, 111.0];
+  if (numLng < 72.004 || numLng > 137.8347 || numLat < 0.8293 || numLat > 55.8271) {
+    return [numLat, numLng];
+  }
+  const PI = Math.PI;
+  const a = 6378245.0;
+  const ee = 0.00669342162296594323;
+  const x = numLng - 105.0;
+  const y = numLat - 35.0;
+  let dLat =
+    -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x)) +
+    ((20.0 * Math.sin(6.0 * x * PI) + 20.0 * Math.sin(2.0 * x * PI)) * 2.0) / 3.0 +
+    ((20.0 * Math.sin(y * PI) + 40.0 * Math.sin((y / 3.0) * PI)) * 2.0) / 3.0 +
+    ((160.0 * Math.sin((y / 12.0) * PI) + 320.0 * Math.sin((y * PI) / 30.0)) * 2.0) / 3.0;
+  let dLng =
+    300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x)) +
+    ((20.0 * Math.sin(6.0 * x * PI) + 20.0 * Math.sin(2.0 * x * PI)) * 2.0) / 3.0 +
+    ((20.0 * Math.sin(x * PI) + 40.0 * Math.sin((x / 3.0) * PI)) * 2.0) / 3.0 +
+    ((150.0 * Math.sin((x / 12.0) * PI) + 300.0 * Math.sin((x / 30.0) * PI)) * 2.0) / 3.0;
+  const radLat = (numLat / 180.0) * PI;
+  let magic = Math.sin(radLat);
+  magic = 1 - ee * magic * magic;
+  const sqrtMagic = Math.sqrt(magic);
+  dLat = (dLat * 180.0) / (((a * (1 - ee)) / (magic * sqrtMagic)) * PI);
+  dLng = (dLng * 180.0) / ((a / sqrtMagic) * Math.cos(radLat) * PI);
+  return [numLat + dLat, numLng + dLng];
+}
+
 function escapeHtml(str) {
   return String(str ?? "").replace(/[&<>"']/g, (c) => ({
     "&": "&amp;",
@@ -72,7 +104,7 @@ export class NationalMapRenderer {
       center: isMobile ? [29.8, 111.5] : [30.6, 111.0],
       zoom: isMobile ? 3.5 : 5,
       minZoom: 3.5,
-      maxZoom: 16,
+      maxZoom: 18,
       zoomSnap: 0.5,
       zoomDelta: 0.5,
       zoomControl: false,
@@ -82,11 +114,14 @@ export class NationalMapRenderer {
 
     this.map.attributionControl.setPrefix("");
 
+    // 高德 Retina 中文高清矢量底图（覆盖全国至街道级 z=3~18，彻底杜绝国外图源放大后出现 "Map data not yet available" 灰块）
     L.tileLayer(
-      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
+      "https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=2&style=8&x={x}&y={y}&z={z}",
       {
-        maxZoom: 17,
-        attribution: "Esri World Topo · 乡建DAO",
+        subdomains: ["1", "2", "3", "4"],
+        maxZoom: 18,
+        maxNativeZoom: 18,
+        attribution: "高德地图 · 乡建DAO",
       }
     ).addTo(this.map);
 
@@ -213,7 +248,7 @@ export class NationalMapRenderer {
 
     const L = window.L;
     const spread = this._spreadCloseNodes(members);
-    const bounds = L.latLngBounds(spread.map((n) => [n.displayLat, n.displayLng]));
+    const bounds = L.latLngBounds(spread.map((n) => wgs84ToGcj02(n.displayLat, n.displayLng)));
     this.map.flyToBounds(bounds.pad(0.28), {
       duration: 0.85,
       maxZoom: 10,
@@ -236,11 +271,14 @@ export class NationalMapRenderer {
 
     const nodeStalls = this.stalls.filter((s) => s.nodeId === node.id);
     const L = window.L;
-    const pts = [[node.lat, node.lng], ...nodeStalls.map((s) => [s.lat, s.lng])];
+    const pts = [
+      wgs84ToGcj02(node.lat, node.lng),
+      ...nodeStalls.map((s) => wgs84ToGcj02(s.lat, s.lng)),
+    ];
     const bounds = L.latLngBounds(pts);
     this.map.flyToBounds(bounds.pad(0.28), {
       duration: 0.95,
-      maxZoom: 12.2,
+      maxZoom: 12.5,
       paddingTopLeft: [56, 112],
       paddingBottomRight: [56, 76],
     });
@@ -256,7 +294,7 @@ export class NationalMapRenderer {
     this.activeNodeId = stall.nodeId || node?.id || null;
     this._flyLockUntil = Date.now() + 1500;
 
-    this.map.flyTo([stall.lat, stall.lng], 12.5, { duration: 1.0 });
+    this.map.flyTo(wgs84ToGcj02(stall.lat, stall.lng), 13, { duration: 1.0 });
     this._syncMarkers();
     this._emitViewChange();
 
@@ -271,7 +309,7 @@ export class NationalMapRenderer {
     if (!this.map || !stall || !Number.isFinite(Number(stall.lat))) {
       return { x: this.width * 0.5, y: this.height * 0.5 };
     }
-    const pt = this.map.latLngToContainerPoint([Number(stall.lat), Number(stall.lng)]);
+    const pt = this.map.latLngToContainerPoint(wgs84ToGcj02(stall.lat, stall.lng));
     return { x: pt.x, y: pt.y };
   }
 
@@ -380,7 +418,7 @@ export class NationalMapRenderer {
               </button>
             `,
           });
-          const marker = L.marker([entry.displayLat, entry.displayLng], { icon, zIndexOffset: 300 }).addTo(this.markerLayer);
+          const marker = L.marker(wgs84ToGcj02(entry.displayLat, entry.displayLng), { icon, zIndexOffset: 300 }).addTo(this.markerLayer);
           marker.on("click", () => this.enterCluster(c.clusterId));
           marker.on("mouseover", () => marker.setZIndexOffset(1800));
           marker.on("mouseout", () => marker.setZIndexOffset(300));
@@ -430,7 +468,7 @@ export class NationalMapRenderer {
       `,
     });
 
-    const marker = L.marker([lat, lng], { icon, zIndexOffset: zOffset }).addTo(this.markerLayer);
+    const marker = L.marker(wgs84ToGcj02(lat, lng), { icon, zIndexOffset: zOffset }).addTo(this.markerLayer);
     marker.on("click", () => this.enterNode(node.id));
     marker.on("mouseover", () => marker.setZIndexOffset(1800));
     marker.on("mouseout", () => marker.setZIndexOffset(zOffset));
@@ -490,7 +528,7 @@ export class NationalMapRenderer {
         `,
       });
 
-      const marker = L.marker([Number(s.lat), Number(s.lng)], {
+      const marker = L.marker(wgs84ToGcj02(s.lat, s.lng), {
         icon,
         zIndexOffset: isOwned ? 480 : isSelected ? 450 : 200,
       }).addTo(this.markerLayer);
@@ -630,7 +668,7 @@ export class NationalMapRenderer {
       );
 
       for (const c of clusters) {
-        const pt = this.map.latLngToContainerPoint([c.lat, c.lng]);
+        const pt = this.map.latLngToContainerPoint(wgs84ToGcj02(c.lat, c.lng));
         const ratio = clamp(c.totalHeat / maxHeat, 0.28, 1);
         const radius = (44 + ratio * 52) * pulse;
         this._drawHeatBlob(ctx, pt.x, pt.y, radius, 0.24 + ratio * 0.26);
@@ -638,7 +676,7 @@ export class NationalMapRenderer {
 
       for (const n of standalones) {
         if (!n.totalHeat) continue;
-        const pt = this.map.latLngToContainerPoint([n.lat, n.lng]);
+        const pt = this.map.latLngToContainerPoint(wgs84ToGcj02(n.lat, n.lng));
         const ratio = clamp(n.totalHeat / 160, 0.2, 0.85);
         const radius = (30 + ratio * 34) * pulse;
         this._drawHeatBlob(ctx, pt.x, pt.y, radius, 0.18 + ratio * 0.2);
@@ -646,7 +684,7 @@ export class NationalMapRenderer {
     } else if (this.viewMode === "cluster" && !this.onlyFavs) {
       const members = this.nodes.filter((n) => n.clusterId === this.activeClusterId);
       for (const n of members) {
-        const pt = this.map.latLngToContainerPoint([n.lat, n.lng]);
+        const pt = this.map.latLngToContainerPoint(wgs84ToGcj02(n.lat, n.lng));
         const ratio = clamp((n.totalHeat || 0) / 140, 0.22, 0.95);
         const radius = (36 + ratio * 36) * pulse;
         this._drawHeatBlob(ctx, pt.x, pt.y, radius, 0.16 + ratio * 0.18);
@@ -659,7 +697,7 @@ export class NationalMapRenderer {
         : this.stalls.filter((s) => s.nodeId === this.activeNodeId);
       for (const s of visible) {
         if (!Number.isFinite(Number(s.lat))) continue;
-        const pt = this.map.latLngToContainerPoint([Number(s.lat), Number(s.lng)]);
+        const pt = this.map.latLngToContainerPoint(wgs84ToGcj02(s.lat, s.lng));
         const eff = this.calcHeat(s);
         const ratio = clamp(eff / 18, 0.2, 1);
         this._drawHeatBlob(ctx, pt.x, pt.y, 26 + ratio * 24, (0.12 + ratio * 0.16) * fade);

@@ -2239,10 +2239,8 @@ async function searchOnboardGeo(query, { silent = false } = {}) {
 
 // 商户入驻表单 + 30 官方节点归属 + 全国地址检索 + 宣纸风物海报
 function openOnboardModal(standaloneScanMode = false) {
-  document.getElementById("returnUrlHint").textContent = `${getPublicOrigin()}/rice/return`;
-  document.getElementById("onboardSubHint").textContent = standaloneScanMode
-    ? "手机扫码极速入驻 · 加入全国乡建节点并生成专属宣纸海报"
-    : "加入全国乡建DAO官方节点，精准落点地图并生成专属宣纸海报";
+  const subHintEl = document.getElementById("onboardSubHint");
+  if (subHintEl) subHintEl.textContent = "加入全国乡建DAO官方节点";
 
   const isLoggedIn = Boolean(state.auth?.loggedIn || state.auth?.semiLoggedIn);
   const loginGate = document.getElementById("onboardLoginGate");
@@ -2285,13 +2283,13 @@ function openOnboardModal(standaloneScanMode = false) {
             price: Number(g.price) || 5,
           }))
         : [{ name: "", spec: "", price: 5 }];
-    if (submitBtnText) submitBtnText.textContent = "保存商户更新并重绘风物海报";
+    if (submitBtnText) submitBtnText.textContent = "保存修改";
   } else {
     setSelectedGeo(state.selectedGeo);
     if (!onboardGoodsDraft.length) {
       onboardGoodsDraft = [{ name: "", spec: "", price: 5 }];
     }
-    if (submitBtnText) submitBtnText.textContent = "一键上架全国活地图并生成风物海报";
+    if (submitBtnText) submitBtnText.textContent = "一键上架";
   }
 
   renderOnboardGoodsList();
@@ -2540,19 +2538,13 @@ function drawStallPoster(stall) {
 
   ctx.fillStyle = "#fdfaf2";
   ctx.font = 'bold 25px "Noto Serif SC", "Songti SC", serif';
-  ctx.fillText("扫码进入《乡集》支持本摊", 94, 778);
+  ctx.fillText("扫码进入乡集，支持本摊", 94, 778);
   ctx.fillStyle = "#f2d399";
-  ctx.font = "17.5px sans-serif";
-  ctx.fillText("送 1 粒稻米增加热度 · 接任务结识摊主", 94, 822);
-  ctx.fillStyle = "rgba(255,255,255,0.82)";
-  ctx.font = "15px sans-serif";
-  ctx.fillText(
-    stall.walletMode === "vendor_direct"
-      ? "已直连摊主个人 xjdao 钱包，散集后长期连接"
-      : "让每一次线下市集偶遇，生长为去中心化长期互助",
-    94,
-    864
-  );
+  ctx.font = "18px sans-serif";
+  ctx.fillText("扫码领 1 🌾 · 接任务 · 结识摊主", 94, 822);
+  ctx.fillStyle = "rgba(255,255,255,0.84)";
+  ctx.font = "16px sans-serif";
+  ctx.fillText("参与去中心化长期互助", 94, 864);
 }
 
 async function openLoginFromShareDialog() {

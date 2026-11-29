@@ -1849,8 +1849,10 @@ dialog.modal-dialog {
   background: var(--paper);
   color: var(--ink);
   width: min(calc(100vw - 28px), 580px);
+  max-width: calc(100vw - 28px);
   max-height: 88vh;
   overflow-y: auto;
+  overflow-x: hidden;
   border: none;
   border-radius: var(--radius-lg);
   padding: 22px 24px;
@@ -2225,6 +2227,7 @@ body.scan-onboard-mode #onboardDialog::backdrop {
 
 .form-group {
   margin-bottom: 12px;
+  min-width: 0;
 }
 
 .form-group label {
@@ -2240,6 +2243,7 @@ body.scan-onboard-mode #onboardDialog::backdrop {
   color: var(--muted);
   margin-top: 5px;
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .hint-split {
@@ -2250,13 +2254,13 @@ body.scan-onboard-mode #onboardDialog::backdrop {
 
 .form-row-2 {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 
 @media (min-width: 560px) {
   .form-row-2 {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 12px;
   }
 }
@@ -2264,12 +2268,12 @@ body.scan-onboard-mode #onboardDialog::backdrop {
 @supports (container-type: inline-size) {
   @media (min-width: 560px) {
     .form-row-2 {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
   @container (min-width: 430px) {
     .form-row-2 {
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       gap: 12px;
     }
   }
@@ -2277,19 +2281,27 @@ body.scan-onboard-mode #onboardDialog::backdrop {
 
 .owner-dist-grid {
   display: grid;
-  grid-template-columns: 1fr 88px;
+  grid-template-columns: minmax(0, 1fr) 88px;
   gap: 6px;
 }
 
 .inline-input-row {
   display: flex;
   gap: 8px;
+  min-width: 0;
 }
 
-input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+.inline-input-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not(.sr-only),
 select,
 textarea {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   padding: 9px 11px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--line-strong);
@@ -2298,6 +2310,10 @@ textarea {
   background: var(--surface);
   color: var(--ink);
   caret-color: var(--moss);
+}
+
+select {
+  text-overflow: ellipsis;
 }
 
 input::placeholder,

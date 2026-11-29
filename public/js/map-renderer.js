@@ -1,7 +1,9 @@
-// 乡集志 · 双尺度活舆图渲染引擎（HTML5 Canvas 2D + DOM 展位层实时同步）
-// 1. 🏮 市集展位图（微观场地尺度）：两纵两横青石板主街 + 4×3 标准棉麻木棚展位格 (A01~C04) + 院落林木与彩旗
-// 2. 🌏 乡建溯源图（宏观地理尺度）：全国乡建公社跨越山海汇聚大理的迁徙流光弧线
+// 乡集 · 双尺度活舆图渲染引擎（HTML5 Canvas 2D + DOM 展位层实时同步）
+// 1. 市集展位图（微观场地尺度）：两纵两横青石板主街 + 4×3 标准棉麻木棚展位格 (A01~C04) + 院落林木
+// 2. 乡建溯源图（宏观地理尺度）：全国乡建公社跨越山海汇聚大理的迁徙流光弧线
 // 3. 摊位自身余温光晕衰减、摊际互助流转脉络、投米入灯粒子涟漪与缘分盲盒聚光灯
+
+import { ico, resolveStallIconName } from "./icons.js";
 
 export const DEFAULT_BOOTH_SLOTS = [
   { boothId: "A01", x: 18.5, y: 22.0 },
@@ -82,12 +84,12 @@ export class CangErMapRenderer {
     this.emptySlotElements = new Map();
 
     // 纸面轻柔漂浮的麦芒微粒
-    this.ambientParticles = Array.from({ length: 26 }, (_, i) => ({
+    this.ambientParticles = Array.from({ length: 24 }, (_, i) => ({
       x: Math.random(),
       y: Math.random(),
       vx: (Math.random() - 0.45) * 0.0002,
       vy: -(0.00014 + Math.random() * 0.00026),
-      size: 1.2 + Math.random() * 1.8,
+      size: 1.2 + Math.random() * 1.6,
       phase: i * 0.7,
     }));
 
@@ -214,12 +216,12 @@ export class CangErMapRenderer {
         .filter(Boolean)
         .join(" ");
 
+      el.setAttribute("aria-label", `${s.boothId ? `${s.boothId} 展位 · ` : ""}${s.name}`);
+
       const lantern = el.querySelector(".lantern");
-      const glowRadius = Math.min(32, eff * 2.3);
-      const glowAlpha = clamp(eff / 12, 0.14, 0.86);
       lantern.style.boxShadow = isHot
-        ? `0 0 ${glowRadius.toFixed(1)}px rgba(218, 158, 58, ${glowAlpha.toFixed(2)}), 0 4px 10px rgba(24,38,29,0.1)`
-        : `0 3px 8px rgba(24,38,29,0.08)`;
+        ? `0 6px 18px rgba(180, 120, 32, 0.24)`
+        : `0 4px 10px rgba(24, 38, 29, 0.1)`;
 
       // 默认只以火苗大小区分冷热；鼠标移到火苗上时悬浮显示具体热度值（如 7.5、3.6）
       const flameScale = clamp(0.54 + eff * 0.056, 0.54, 1.36);
@@ -232,8 +234,15 @@ export class CangErMapRenderer {
         flameScaleEl.style.transform = `scale(${flameScale.toFixed(2)})`;
       }
 
-      el.style.opacity = clamp(0.42 + eff / 10, 0.42, 1).toFixed(2);
-      el.querySelector(".lantern-icon").textContent = s.icon || "🏮";
+      el.style.opacity = clamp(0.45 + eff / 10, 0.45, 1).toFixed(2);
+
+      const iconWrap = el.querySelector(".lantern-icon");
+      const iconName = resolveStallIconName(s);
+      if (iconWrap && iconWrap.dataset.ico !== iconName) {
+        iconWrap.dataset.ico = iconName;
+        iconWrap.innerHTML = ico(iconName);
+      }
+
       el.querySelector(".wallet-dot").style.display =
         s.walletMode === "vendor_direct" ? "block" : "none";
       el.querySelector(".stall-name-txt").textContent = s.name;
@@ -312,7 +321,7 @@ export class CangErMapRenderer {
         onArrive:
           i === 0
             ? () => {
-                this.addRipple(target.x, target.y, options.color || "#e0a84b");
+                this.addRipple(target.x, target.y, options.color || "#d89c3e");
                 if (options.label) {
                   this.floatingTexts.push({
                     x: target.x,
@@ -328,7 +337,7 @@ export class CangErMapRenderer {
     }
   }
 
-  addRipple(x, y, color = "#e0a84b") {
+  addRipple(x, y, color = "#d89c3e") {
     for (let k = 0; k < 2; k++) {
       this.ripples.push({
         x,
@@ -376,11 +385,11 @@ export class CangErMapRenderer {
         setTimeout(advance, 210 + step * 55);
       } else {
         setTimeout(() => {
-          this.addRipple(pos.x, pos.y, "#d4943a");
+          this.addRipple(pos.x, pos.y, "#c98b2d");
           this.floatingTexts.push({
             x: pos.x,
             y: pos.y - 34,
-            text: "✨ 今日有缘展位",
+            text: "今日有缘展位",
             alpha: 1,
             vy: -0.5,
           });
@@ -505,10 +514,9 @@ export class CangErMapRenderer {
   }
 
   _drawMarketFairground(ctx, w, h, time, dx, dy) {
-    // 外圈草坪围合与内院集市坪地
-    const padX = Math.max(18, w * 0.036);
+    const padX = Math.max(14, w * 0.036);
     const padTop = 18;
-    const padBot = 52;
+    const padBot = w < 680 ? 98 : 52;
     const courtX = padX + dx * 0.6;
     const courtY = padTop + dy * 0.6;
     const courtW = w - padX * 2;
@@ -516,17 +524,17 @@ export class CangErMapRenderer {
 
     // 集市主院落地面（温润夯土宣纸色）
     ctx.fillStyle = "#f7f4ea";
-    roundRectPath(ctx, courtX, courtY, courtW, courtH, 18);
+    roundRectPath(ctx, courtX, courtY, courtW, courtH, 16);
     ctx.fill();
     ctx.strokeStyle = "#c9c5b4";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.8;
     ctx.stroke();
 
     // 内嵌木栈围栏细线
-    ctx.strokeStyle = "rgba(125, 145, 126, 0.26)";
+    ctx.strokeStyle = "rgba(125, 145, 126, 0.25)";
     ctx.lineWidth = 1;
     ctx.setLineDash([8, 5]);
-    roundRectPath(ctx, courtX + 6, courtY + 6, courtW - 12, courtH - 12, 14);
+    roundRectPath(ctx, courtX + 6, courtY + 6, courtW - 12, courtH - 12, 12);
     ctx.stroke();
     ctx.setLineDash([]);
 
@@ -539,16 +547,12 @@ export class CangErMapRenderer {
     const hRoadH = Math.max(36, h * 0.078);
 
     ctx.fillStyle = "#e7e2d2";
-
-    // 横向两条主街（耕读北街、百工南街）
     ctx.fillRect(courtX + 2, hRoad1Y - hRoadH / 2, courtW - 4, hRoadH);
     ctx.fillRect(courtX + 2, hRoad2Y - hRoadH / 2, courtW - 4, hRoadH);
-
-    // 纵向两条主街（苍麓西巷、洱风东巷）
     ctx.fillRect(vRoad1X - vRoadW / 2, courtY + 2, vRoadW, courtH - 4);
     ctx.fillRect(vRoad2X - vRoadW / 2, courtY + 2, vRoadW, courtH - 4);
 
-    // 中轴窄步道（分隔第2列与第3列展位，贯通北门）
+    // 中轴窄步道
     const midAisleX = w * 0.5 + dx;
     ctx.fillStyle = "#ede9db";
     ctx.fillRect(midAisleX - 9, courtY + 2, 18, courtH - 4);
@@ -564,7 +568,6 @@ export class CangErMapRenderer {
       ctx.lineTo(courtX + courtW - 6, ry + hRoadH / 2);
       ctx.stroke();
 
-      // 横向石板中心散步虚线
       ctx.save();
       ctx.strokeStyle = "rgba(138, 134, 116, 0.3)";
       ctx.setLineDash([6, 8]);
@@ -593,7 +596,7 @@ export class CangErMapRenderer {
       ctx.restore();
     }
 
-    // 四个十字街口圆石花坛节点 + 微风彩旗串
+    // 四个十字街口圆石灯柱节点
     const intersections = [
       [vRoad1X, hRoad1Y],
       [vRoad2X, hRoad1Y],
@@ -609,7 +612,6 @@ export class CangErMapRenderer {
       ctx.lineWidth = 1.2;
       ctx.stroke();
 
-      // 路口中心小灯柱光晕
       const sway = 0.8 + 0.2 * Math.sin(time * 2.2 + k);
       ctx.fillStyle = `rgba(212, 158, 66, ${(0.35 * sway).toFixed(2)})`;
       ctx.beginPath();
@@ -621,9 +623,9 @@ export class CangErMapRenderer {
       ctx.fill();
     });
 
-    // 街巷名字题刻
-    ctx.fillStyle = "rgba(92, 108, 95, 0.72)";
-    ctx.font = '600 11.5px "Songti SC", "Noto Serif SC", serif';
+    // 街巷名字题刻（宋体石刻感，无杂乱 Emoji）
+    ctx.fillStyle = "rgba(73, 91, 78, 0.82)";
+    ctx.font = '600 11.5px "Noto Serif SC", "Songti SC", serif';
     ctx.textAlign = "center";
     ctx.fillText("耕 读 北 街", midAisleX, hRoad1Y + 4);
     ctx.fillText("百 工 南 街", midAisleX, hRoad2Y + 4);
@@ -638,25 +640,27 @@ export class CangErMapRenderer {
     ctx.fillText("洱风东巷", 0, 0);
     ctx.restore();
 
-    // 北门牌坊与南侧茶歇席标识
-    ctx.fillStyle = "#3c5a47";
-    roundRectPath(ctx, midAisleX - 66, courtY - 9, 132, 22, 11);
+    // 北门牌坊匾额与南坪共创席标识（纯几何纹饰 + 宋体题字）
+    ctx.fillStyle = "#355441";
+    roundRectPath(ctx, midAisleX - 64, courtY - 9, 128, 22, 11);
     ctx.fill();
     ctx.fillStyle = "#fdfaf2";
-    ctx.font = '600 11.5px "Songti SC", serif';
-    ctx.fillText("⛩ 乡集北门 · 入口", midAisleX, courtY + 6);
+    ctx.font = '600 11.5px "Noto Serif SC", "Songti SC", serif';
+    ctx.fillText("乡集北门 · 入口", midAisleX, courtY + 6);
 
-    ctx.fillStyle = "#e1eadf";
-    roundRectPath(ctx, midAisleX - 78, courtY + courtH - 13, 156, 22, 11);
-    ctx.fill();
-    ctx.strokeStyle = "#b7c8b6";
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.fillStyle = "#3c5a47";
-    ctx.fillText("🍵 南坪 · 乡建共创席", midAisleX, courtY + courtH + 2);
+    if (w >= 680) {
+      ctx.fillStyle = "#e1eadf";
+      roundRectPath(ctx, midAisleX - 72, courtY + courtH - 13, 144, 22, 11);
+      ctx.fill();
+      ctx.strokeStyle = "#b7c8b6";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = "#263f30";
+      ctx.fillText("南坪 · 乡建共创席", midAisleX, courtY + courtH + 2);
+    }
     ctx.textAlign = "start";
 
-    // 四角与院边点缀温润树木树冠
+    // 院角林木树冠几何投影
     const trees = [
       [courtX + 18, courtY + 20, 13],
       [courtX + courtW - 18, courtY + 22, 14],
@@ -698,12 +702,10 @@ export class CangErMapRenderer {
         const isHot = eff >= 6.5;
         const isFading = eff < 3.2;
 
-        // 展位投影
         ctx.fillStyle = "rgba(34, 51, 41, 0.06)";
         roundRectPath(ctx, bx + 2, by + 4, bw, bh, 11);
         ctx.fill();
 
-        // 展位台面底板
         ctx.fillStyle = isFading ? "#f1efe8" : "#fffdf7";
         roundRectPath(ctx, bx, by, bw, bh, 11);
         ctx.fill();
@@ -711,15 +713,14 @@ export class CangErMapRenderer {
         ctx.lineWidth = isHot ? 1.8 : 1.3;
         ctx.stroke();
 
-        // 顶部棉麻条纹遮阳篷檐（按品类柔和区分色系）
         const awningH = 14;
         const catColor = isFading
           ? "#a9b1aa"
           : occupant.category === "美食饮品"
-          ? "#c98b3b"
+          ? "#c48432"
           : occupant.category === "手作器物"
-          ? "#587887"
-          : "#567a63";
+          ? "#537483"
+          : "#4d725b";
 
         ctx.save();
         roundRectPath(ctx, bx, by, bw, awningH + 6, 10);
@@ -727,26 +728,23 @@ export class CangErMapRenderer {
         ctx.fillStyle = catColor;
         ctx.fillRect(bx, by, bw, awningH);
 
-        // 棉麻竖条纹细节
         ctx.fillStyle = "rgba(255, 252, 244, 0.24)";
         for (let sx = bx + 8; sx < bx + bw; sx += 14) {
           ctx.fillRect(sx, by, 6, awningH);
         }
         ctx.restore();
 
-        // 展位左上角编号铭牌（如 A01, B02）
         ctx.fillStyle = "rgba(255, 253, 248, 0.94)";
         roundRectPath(ctx, bx + 5, by + 3, 30, 13, 4);
         ctx.fill();
-        ctx.fillStyle = "#2b4234";
+        ctx.fillStyle = "#263f30";
         ctx.font = "bold 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
         ctx.fillText(slot.boothId, bx + 8, by + 12.5);
       } else {
-        // 未入驻的规整空置展位格（虚线木框底座）
         ctx.fillStyle = "rgba(236, 233, 220, 0.55)";
         roundRectPath(ctx, bx, by, bw, bh, 11);
         ctx.fill();
-        ctx.strokeStyle = "rgba(155, 164, 152, 0.62)";
+        ctx.strokeStyle = "rgba(145, 155, 143, 0.62)";
         ctx.lineWidth = 1.3;
         ctx.setLineDash([5, 4]);
         ctx.stroke();
@@ -759,15 +757,15 @@ export class CangErMapRenderer {
     const cx = w * 0.5;
     const cy = h * 0.51;
     const rings = [
-      { r: 0.25, label: "50km · 大理苍洱在地圈" },
-      { r: 0.56, label: "500km · 滇西南山野圈" },
-      { r: 0.88, label: "2,000km · 全国乡建公社共聚圈" },
+      { r: 0.25, label: "50 km · 大理苍洱在地圈" },
+      { r: 0.56, label: "500 km · 滇西南山野圈" },
+      { r: 0.88, label: "2,000 km · 全国乡建公社共聚圈" },
     ];
 
     rings.forEach((ring) => {
       const rx = w * 0.42 * ring.r;
       const ry = h * 0.41 * ring.r;
-      ctx.strokeStyle = "rgba(91, 122, 103, 0.22)";
+      ctx.strokeStyle = "rgba(73, 99, 82, 0.22)";
       ctx.lineWidth = 1.2;
       ctx.setLineDash([4, 6]);
       ctx.beginPath();
@@ -775,7 +773,7 @@ export class CangErMapRenderer {
       ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.fillStyle = "rgba(91, 122, 103, 0.68)";
+      ctx.fillStyle = "rgba(73, 91, 78, 0.76)";
       ctx.font = "11px -apple-system, sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(ring.label, cx, cy + ry - 6);
@@ -787,7 +785,7 @@ export class CangErMapRenderer {
       const midX = (pos.x + cx) / 2 + (pos.y - cy) * 0.16;
       const midY = (pos.y + cy) / 2 - Math.abs(pos.x - cx) * 0.14;
 
-      ctx.strokeStyle = "rgba(196, 142, 58, 0.45)";
+      ctx.strokeStyle = "rgba(185, 128, 42, 0.46)";
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(pos.x, pos.y);
@@ -797,7 +795,7 @@ export class CangErMapRenderer {
       const p = (time * 0.28 + idx * 0.19) % 1;
       const gx = (1 - p) * (1 - p) * pos.x + 2 * (1 - p) * p * midX + p * p * cx;
       const gy = (1 - p) * (1 - p) * pos.y + 2 * (1 - p) * p * midY + p * p * cy;
-      ctx.fillStyle = "#e3b35a";
+      ctx.fillStyle = "#dc9f3c";
       ctx.beginPath();
       ctx.arc(gx, gy, 3.2, 0, Math.PI * 2);
       ctx.fill();
@@ -809,15 +807,15 @@ export class CangErMapRenderer {
     ctx.arc(cx, cy, pulseR, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = "#3a5646";
+    ctx.fillStyle = "#355441";
     ctx.beginPath();
-    ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 6.5, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = "#223329";
-    ctx.font = 'bold 13px "Songti SC", serif';
+    ctx.fillStyle = "#1d2d23";
+    ctx.font = '700 13px "Noto Serif SC", "Songti SC", serif';
     ctx.textAlign = "center";
-    ctx.fillText("📍 大理乡建市集 · 汇聚中心", cx, cy + 24);
+    ctx.fillText("大理乡集 · 汇聚中心", cx, cy + 25);
     ctx.textAlign = "start";
   }
 
@@ -842,7 +840,7 @@ export class CangErMapRenderer {
       const my = (a.y + b.y) / 2 - 28;
 
       ctx.save();
-      ctx.strokeStyle = `rgba(196, 142, 58, ${lineAlpha.toFixed(2)})`;
+      ctx.strokeStyle = `rgba(185, 128, 42, ${lineAlpha.toFixed(2)})`;
       ctx.lineWidth = 1.6;
       ctx.setLineDash([5, 6]);
       ctx.lineDashOffset = -time * 18;
@@ -856,7 +854,7 @@ export class CangErMapRenderer {
         const t = (time * 0.32 + idx * 0.31) % 1;
         const bx = (1 - t) * (1 - t) * a.x + 2 * (1 - t) * t * mx + t * t * b.x;
         const by = (1 - t) * (1 - t) * a.y + 2 * (1 - t) * t * my + t * t * b.y;
-        ctx.fillStyle = "#dc9f3c";
+        ctx.fillStyle = "#cf912e";
         ctx.beginPath();
         ctx.arc(bx, by, 3, 0, Math.PI * 2);
         ctx.fill();
@@ -871,10 +869,10 @@ export class CangErMapRenderer {
       const pos = this.getStallScreenPos(s, idx);
       const breathe = 0.88 + 0.12 * Math.sin(time * 2.2 + idx * 1.3);
       const r = clamp(eff * 4.2, 24, 68) * breathe;
-      const alpha = clamp((eff - 3.5) * 0.04, 0.06, 0.36);
+      const alpha = clamp((eff - 3.5) * 0.04, 0.06, 0.34);
       const grad = ctx.createRadialGradient(pos.x, pos.y, 4, pos.x, pos.y, r);
-      grad.addColorStop(0, `rgba(228, 168, 62, ${alpha.toFixed(2)})`);
-      grad.addColorStop(1, "rgba(228, 168, 62, 0)");
+      grad.addColorStop(0, `rgba(224, 162, 56, ${alpha.toFixed(2)})`);
+      grad.addColorStop(1, "rgba(224, 162, 56, 0)");
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
@@ -885,8 +883,8 @@ export class CangErMapRenderer {
           const p = (time * 0.45 + k * 0.33 + idx * 0.21) % 1;
           const sx = pos.x + Math.sin(time * 2 + k * 2.1 + idx) * (16 + k * 5);
           const sy = pos.y + 10 - p * 42;
-          const sAlpha = (1 - p) * 0.55;
-          ctx.fillStyle = `rgba(216, 152, 44, ${sAlpha.toFixed(2)})`;
+          const sAlpha = (1 - p) * 0.52;
+          ctx.fillStyle = `rgba(208, 144, 38, ${sAlpha.toFixed(2)})`;
           ctx.beginPath();
           ctx.arc(sx, sy, 2.0 - p * 0.7, 0, Math.PI * 2);
           ctx.fill();
@@ -905,8 +903,8 @@ export class CangErMapRenderer {
       if (p.x > 1) p.x = 0;
 
       const glow = 0.4 + 0.6 * Math.sin(time * 2 + p.phase);
-      const alpha = 0.22 * glow;
-      ctx.fillStyle = `rgba(208, 156, 66, ${alpha.toFixed(2)})`;
+      const alpha = 0.2 * glow;
+      ctx.fillStyle = `rgba(202, 148, 58, ${alpha.toFixed(2)})`;
       ctx.beginPath();
       ctx.arc(p.x * w, p.y * h, p.size, 0, Math.PI * 2);
       ctx.fill();
@@ -949,7 +947,7 @@ export class CangErMapRenderer {
       for (let k = 0; k < fl.trail.length; k++) {
         const pt = fl.trail[k];
         const ratio = (k + 1) / fl.trail.length;
-        ctx.fillStyle = `rgba(227, 179, 90, ${(ratio * 0.7).toFixed(2)})`;
+        ctx.fillStyle = `rgba(224, 172, 82, ${(ratio * 0.7).toFixed(2)})`;
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, 1.5 + ratio * 2.8, 0, Math.PI * 2);
         ctx.fill();
@@ -970,9 +968,9 @@ export class CangErMapRenderer {
       }
       ctx.save();
       ctx.globalAlpha = ft.alpha;
-      ctx.font = 'bold 14px "PingFang SC", sans-serif';
-      ctx.fillStyle = "#b86b1b";
-      ctx.strokeStyle = "rgba(255,255,255,0.92)";
+      ctx.font = '600 13.5px "Noto Serif SC", "PingFang SC", sans-serif';
+      ctx.fillStyle = "#8a5612";
+      ctx.strokeStyle = "rgba(255,253,248,0.94)";
       ctx.lineWidth = 3;
       ctx.textAlign = "center";
       ctx.strokeText(ft.text, ft.x, ft.y);

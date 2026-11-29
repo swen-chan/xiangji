@@ -1,5 +1,6 @@
 import { CangErMapRenderer, DEFAULT_BOOTH_SLOTS } from "./map-renderer.js";
 import { drawQRToCanvas } from "./qrcode-mini.js";
+import { ico, resolveStallIconName } from "./icons.js";
 
 const PERSONAS = [
   { name: "赶集青年·小周", tag: "大理数字游民" },
@@ -21,9 +22,16 @@ const state = {
   tasks: [],
   flows: [],
   pulses: {},
-  favorites: new Set(JSON.parse(localStorage.getItem("xjz_favs") || "[]")),
-  userName: localStorage.getItem("xjz_user_name") || PERSONAS[0].name,
-  riceBag: Number(localStorage.getItem("xjz_rice_bag") || "6"),
+  favorites: new Set(
+    JSON.parse(localStorage.getItem("xiangji_favs") || localStorage.getItem("xjz_favs") || "[]")
+  ),
+  userName:
+    localStorage.getItem("xiangji_user_name") ||
+    localStorage.getItem("xjz_user_name") ||
+    PERSONAS[0].name,
+  riceBag: Number(
+    localStorage.getItem("xiangji_rice_bag") || localStorage.getItem("xjz_rice_bag") || "6"
+  ),
   activeCat: "全部",
   viewMode: "local",
   showFlows: true,
@@ -74,9 +82,61 @@ function getPublicOrigin() {
 }
 
 function saveUserLocal() {
-  localStorage.setItem("xjz_favs", JSON.stringify([...state.favorites]));
-  localStorage.setItem("xjz_user_name", state.userName);
-  localStorage.setItem("xjz_rice_bag", String(state.riceBag));
+  localStorage.setItem("xiangji_favs", JSON.stringify([...state.favorites]));
+  localStorage.setItem("xiangji_user_name", state.userName);
+  localStorage.setItem("xiangji_rice_bag", String(state.riceBag));
+}
+
+// ====== 原生 <dialog> Top-Layer 离散过渡检测与平滑退出回退（Modern Web Guidance） ======
+let supportsDisplayTransition;
+function canTransitionDisplay() {
+  if (supportsDisplayTransition !== undefined) return supportsDisplayTransition;
+  if (!window.CSS?.supports?.("transition-behavior", "allow-discrete") || !document.body) {
+    return false;
+  }
+  const probe = document.createElement("div");
+  probe.style.cssText = "transition: display 1s allow-discrete !important; display: block;";
+  document.body.appendChild(probe);
+  getComputedStyle(probe).display;
+  probe.style.display = "none";
+  supportsDisplayTransition = getComputedStyle(probe).display === "block";
+  probe.remove();
+  return supportsDisplayTransition;
+}
+
+function supportsTopLayerExit() {
+  return Boolean(window.CSS?.supports?.("overlay", "auto") && canTransitionDisplay());
+}
+
+function openDialog(id) {
+  const dlg = document.getElementById(id);
+  if (!dlg) return;
+  dlg.removeAttribute("data-closing");
+  if (!dlg.open) {
+    dlg.showModal();
+  }
+}
+
+async function closeDialog(idOrEl) {
+  const dlg = typeof idOrEl === "string" ? document.getElementById(idOrEl) : idOrEl;
+  if (!dlg || !dlg.open) return;
+
+  if (!supportsTopLayerExit()) {
+    dlg.setAttribute("data-closing", "");
+    const animations = dlg.getAnimations({ subtree: true });
+    if (animations.length > 0) {
+      await Promise.race([
+        Promise.allSettled(animations.map((a) => a.finished)),
+        new Promise((r) => setTimeout(r, 400)),
+      ]);
+    }
+    if (!dlg.hasAttribute("data-closing")) return;
+    dlg.removeAttribute("data-closing");
+  }
+
+  if (dlg.open) {
+    dlg.close();
+  }
 }
 
 // 热度时间衰减：每过 5 天显著衰减，唯有持续互动才常明
@@ -87,10 +147,11 @@ export function calcEffectiveHeat(stall) {
 }
 
 function updateHeaderWallet(bump = false) {
-  document.getElementById("userNameLabel").textContent = `👤 ${state.userName}`;
+  document.getElementById("userNameLabel").textContent = state.userName;
+  const countEl = document.getElementById("riceBagCount");
+  if (countEl) countEl.textContent = `${state.riceBag} 稻米`;
   const bag = document.getElementById("riceBagBadge");
-  bag.textContent = `🌾 ${state.riceBag} 稻米`;
-  if (bump) {
+  if (bump && bag) {
     bag.classList.remove("bump");
     void bag.offsetWidth;
     bag.classList.add("bump");
@@ -111,11 +172,12 @@ function pumpBroadcastQueue() {
   state.broadcastShowing = true;
   const bc = state.broadcastQueue.shift();
   const slot = document.getElementById("broadcastSlot");
+  const iconName = resolveStallIconName(bc.stallId || "");
   slot.innerHTML = `
     <div class="task-broadcast-pill" id="activeBroadcastPill" title="点击前往互助任务揭榜">
-      <span>${escapeHtml(bc.stallIcon || "🏮")}</span>
+      ${ico(iconName, "ico-sm")}
       <span><strong>${escapeHtml(bc.stallName)}</strong> 发布了任务：「${escapeHtml(bc.title.slice(0, 22))}${bc.title.length > 22 ? "…" : ""}」</span>
-      <span class="bc-reward">+${Number(bc.reward) || 3}🌾</span>
+      <span class="bc-reward">+${Number(bc.reward) || 3} 稻米</span>
       <span class="bc-timer-bar"></span>
     </div>
   `;
@@ -161,24 +223,23 @@ function renderAll() {
     showFlows: state.showFlows,
   });
 
-  // 渲染底部精炼横向「市集互助流转志」（不再重复渲染冗余摊位卡片名录）
+  // 渲染底部刊物式「市集互助流转志」（细线分栏，无嵌套卡片）
   const ledgerEl = document.getElementById("ledgerList");
   ledgerEl.innerHTML = state.flows
     .slice(0, 4)
     .map(
       (f) => `
-      <div class="ledger-item">
-        <div class="ledger-item-top">
+      <div class="ledger-entry">
+        <div class="ledger-entry-top">
           <span>${escapeHtml(f.actor)}</span>
-          <span style="color:var(--gold);">+${Number(f.rice) || 1} 🌾</span>
+          <span class="ledger-rice">+${Number(f.rice) || 1} 稻米</span>
         </div>
-        <div class="ledger-item-sub">${escapeHtml(f.summary)}</div>
+        <div class="ledger-entry-sub">${escapeHtml(f.summary)}</div>
       </div>
     `
     )
     .join("");
 
-  // 更新硬件灯笼数字孪生角
   renderHardwareMonitor();
 }
 
@@ -191,46 +252,50 @@ function renderHardwareMonitor() {
     const [sId, p] = activeEntry;
     const st = state.stalls.find((x) => x.id === sId);
     bulb.classList.add("on");
-    txt.textContent = `🏮 实体灯已触发：${st ? st.name : sId}（累计 ${p.count} 次）`;
+    txt.textContent = `实体灯已触发：${st ? st.name : sId}（累计 ${p.count} 次）`;
   } else {
     bulb.classList.remove("on");
     const totalCount = entries.reduce((sum, [, p]) => sum + (p.count || 0), 0);
     txt.textContent =
       totalCount > 0
-        ? `🏮 实体摊头灯笼 · 已联动 ${totalCount} 次`
-        : `🏮 实体摊头灯笼 · 轮询待命`;
+        ? `实体摊头灯笼 · 已联动 ${totalCount} 次`
+        : `实体摊头灯笼 · 轮询待命`;
   }
 }
 
-// 打开摊位详情抽屉（纯粹的逛集游客视角：收藏置顶角星标，无生硬冗余状态与摊主后台项）
+// 打开摊位详情对话框（纯粹游客视角：主标题领衔、右上角星标收藏、无冗余状态词与后台按钮）
 function openStallDetail(stallId) {
   state.selectedStallId = stallId;
   const s = state.stalls.find((x) => x.id === stallId);
   if (!s) return;
   const isFav = state.favorites.has(s.id);
   const stallTasks = state.tasks.filter((t) => t.stallId === s.id);
+  const iconName = resolveStallIconName(s);
 
   const walletBadge =
     s.walletMode === "vendor_direct"
-      ? `<span class="node-pill direct">🟢 稻米直连摊主钱包</span>`
+      ? `<span class="status-tag">${ico("check", "ico-xs")}<span>稻米直连摊主钱包</span></span>`
       : "";
 
   const tasksHtml = stallTasks.length
     ? `
-      <div style="margin:12px 0;">
-        <div style="font-size:13px;font-weight:600;color:var(--moss-dark);margin-bottom:6px;">🤝 摊主互助需求</div>
+      <div class="section-subhead">
+        ${ico("hands", "ico-sm")}
+        <span>摊主互助需求</span>
+      </div>
+      <div class="divided-list">
         ${stallTasks
           .map(
             (t) => `
-          <div class="task-card ${t.status === "accepted" ? "done" : ""}" style="margin-bottom:7px;padding:10px 12px;">
+          <div class="list-row ${t.status === "accepted" ? "done" : ""}">
             <div>
-              <div style="font-size:13.5px;font-weight:600;">${escapeHtml(t.title)}</div>
-              <div class="meta">回馈：+${t.reward} 🌾 · ${escapeHtml(t.perk)}</div>
+              <div class="task-title">${escapeHtml(t.title)}</div>
+              <div class="meta tabular">回馈 +${t.reward} 稻米 · ${escapeHtml(t.perk)}</div>
             </div>
             ${
               t.status === "open"
-                ? `<button type="button" class="soft-gold detail-accept-task" data-task-id="${escapeHtml(t.id)}" style="white-space:nowrap;">接受 +${t.reward}🌾</button>`
-                : `<span class="meta">✓ ${escapeHtml(t.acceptedBy || "已接")}</span>`
+                ? `<button type="button" class="soft-gold detail-accept-task tabular" data-task-id="${escapeHtml(t.id)}" style="white-space:nowrap;">接受 +${t.reward} 稻米</button>`
+                : `<span class="meta">${ico("check", "ico-xs")} ${escapeHtml(t.acceptedBy || "已接")}</span>`
             }
           </div>
         `
@@ -242,35 +307,50 @@ function openStallDetail(stallId) {
 
   const sheet = document.getElementById("detailSheet");
   sheet.innerHTML = `
-    <div class="sheet-head">
+    <div class="dialog-head">
       <div>
-        <span class="node-pill">展位 ${escapeHtml(s.boothId || "A01")} · ${escapeHtml(s.node)} · ${escapeHtml(s.distance)}</span>
-        ${walletBadge}
-        <h2>${escapeHtml(s.icon || "🏮")} ${escapeHtml(s.name)}</h2>
-        <div class="meta">
+        <h1 id="detailDialogTitle">${ico(iconName)}<span>${escapeHtml(s.name)}</span></h1>
+        <div class="stall-meta-row">
+          <span class="booth-chip">${escapeHtml(s.boothId || "A01")}</span>
+          <span class="tabular">${escapeHtml(s.node)} · ${escapeHtml(s.distance)}</span>
+          ${walletBadge}
+        </div>
+        <div class="meta" style="margin-top:4px;">
           主理人：${escapeHtml(s.ownerName || "乡建伙伴")} · ${escapeHtml(s.did || "@node.xjdao.net")}
         </div>
       </div>
-      <div class="sheet-head-actions">
-        <button type="button" class="fav-star-btn ${isFav ? "active" : ""}" id="favStallBtn" title="${isFav ? "已收藏，点击取消" : "收藏摊位"}">${isFav ? "★" : "☆"}</button>
-        <button type="button" id="closeDetailBtn">关闭</button>
+      <div class="dialog-head-actions">
+        <button type="button" class="fav-star-btn ${isFav ? "active" : ""}" id="favStallBtn" aria-label="${isFav ? "取消收藏摊位" : "收藏摊位"}" aria-pressed="${isFav}" title="${isFav ? "已收藏，点击取消" : "收藏摊位"}">
+          ${ico(isFav ? "star-filled" : "star")}
+        </button>
+        <button type="button" class="icon-close-btn" id="closeDetailBtn" aria-label="关闭摊位详情" autofocus>
+          ${ico("close")}
+        </button>
       </div>
     </div>
 
-    <div class="story-box">${escapeHtml(s.story)}</div>
-    <div class="ai-box"><strong>🧭 逛集向导：</strong>${escapeHtml(s.aiPitch)}</div>
+    <p class="stall-story">${escapeHtml(s.story)}</p>
+
+    <div class="guide-note">
+      ${ico("compass")}
+      <div><strong>逛集向导：</strong>${escapeHtml(s.aiPitch)}</div>
+    </div>
 
     ${tasksHtml}
 
     <div class="actions-row">
       <button type="button" class="gold" id="payRiceBtn">
-        🌾 送 1 粒稻米点亮摊位
+        ${ico("wheat", "ico-sm")}
+        <span>送 1 粒稻米点亮摊位</span>
       </button>
-      <button type="button" id="shareStallBtn">📢 分享到社区动态</button>
+      <button type="button" id="shareStallBtn">
+        ${ico("megaphone", "ico-sm")}
+        <span>分享到社区动态</span>
+      </button>
     </div>
   `;
 
-  document.getElementById("closeDetailBtn").onclick = () => closeOverlay("detailOverlay");
+  document.getElementById("closeDetailBtn").onclick = () => closeDialog("detailDialog");
   document.getElementById("payRiceBtn").onclick = () => lightStallWithRice(s.id);
   document.getElementById("shareStallBtn").onclick = () => openShareModal(s.id);
   document.getElementById("favStallBtn").onclick = () => {
@@ -279,7 +359,7 @@ function openStallDetail(stallId) {
       showToast("已取消收藏");
     } else {
       state.favorites.add(s.id);
-      showToast("★ 已收藏该摊位");
+      showToast("已收藏该摊位");
     }
     saveUserLocal();
     openStallDetail(s.id);
@@ -290,7 +370,7 @@ function openStallDetail(stallId) {
     btn.addEventListener("click", () => handleAcceptTask(btn.dataset.taskId, true));
   });
 
-  openOverlay("detailOverlay");
+  openDialog("detailDialog");
   renderAll();
 }
 
@@ -303,11 +383,10 @@ async function lightStallWithRice(stallId) {
     stall.walletMode === "vendor_direct" || stall.walletMode === "env_fallback";
 
   if (!canUseRealCheckout) {
-    // 演示点亮模式：触发飞米入灯动画、热度增加与硬件脉冲
-    closeOverlay("detailOverlay");
+    await closeDialog("detailDialog");
     mapRenderer?.triggerRiceFlight(stallId, {
       fromTop: state.riceBag > 0,
-      label: "🌾 +3 点亮风灯",
+      label: "+3 点亮风灯",
     });
     if (state.riceBag > 0) {
       state.riceBag = Math.max(0, state.riceBag - 1);
@@ -320,7 +399,7 @@ async function lightStallWithRice(stallId) {
       userName: state.userName,
     });
     if (data?.ok) {
-      showToast(`🌾 已为「${stall.name}」送出稻米点亮风灯！（绑定 xjdao.net 密钥后可跳转真实收银台）`);
+      showToast(`已为「${stall.name}」送出稻米点亮风灯（绑定 xjdao.net 密钥后可跳转真实收银台）`);
     }
     return;
   }
@@ -350,43 +429,45 @@ async function lightStallWithRice(stallId) {
 // 互助任务大厅渲染与一键接受任务涨稻米
 function openTaskModal() {
   renderTaskModalContent();
-  openOverlay("taskOverlay");
+  openDialog("taskDialog");
 }
 
 function renderTaskModalContent() {
   const select = document.getElementById("taskStallSelect");
   select.innerHTML = state.stalls
-    .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.icon || "🏮")} ${escapeHtml(s.name)}</option>`)
+    .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.boothId ? `${s.boothId} · ` : "")}${escapeHtml(s.name)}</option>`)
     .join("");
 
   const container = document.getElementById("taskListContainer");
   if (!state.tasks.length) {
-    container.innerHTML = `<div class="meta">暂无互助任务，点击上方发布第一条吧！</div>`;
+    container.innerHTML = `<div class="meta" style="padding:14px 0;">暂无互助任务，点击上方发布第一条吧。</div>`;
     return;
   }
 
   container.innerHTML = state.tasks
     .map((t) => {
       const isOpen = t.status === "open";
+      const iconName = resolveStallIconName(t.stallId || "");
       return `
-        <div class="task-card ${isOpen ? "" : "done"}">
+        <div class="list-row ${isOpen ? "" : "done"}">
           <div style="flex:1;">
             <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
               <span class="task-tag">${escapeHtml(t.tag || "现场搭把手")}</span>
-              <span style="font-size:12.5px;font-weight:600;color:var(--moss-dark);">
-                ${escapeHtml(t.stallIcon || "🏮")} ${escapeHtml(t.stallName)}
+              <span style="font-size:12.5px;font-weight:600;color:var(--moss-dark);display:inline-flex;align-items:center;gap:4px;">
+                ${ico(iconName, "ico-xs")}
+                <span>${escapeHtml(t.stallName)}</span>
               </span>
             </div>
             <div class="task-title">${escapeHtml(t.title)}</div>
-            <div class="task-perk">🎁 线下回馈：${escapeHtml(t.perk || "摊主当面致谢")}</div>
+            <div class="task-perk">线下回馈：${escapeHtml(t.perk || "摊主当面致谢")}</div>
           </div>
           <div>
             ${
               isOpen
-                ? `<button type="button" class="gold accept-task-btn" data-task-id="${escapeHtml(t.id)}">
-                    接受任务 · +${t.reward}🌾
+                ? `<button type="button" class="gold accept-task-btn tabular" data-task-id="${escapeHtml(t.id)}">
+                    接受任务 · +${t.reward} 稻米
                   </button>`
-                : `<span class="node-pill">✓ ${escapeHtml(t.acceptedBy || "已接")} 已领 +${t.reward}🌾</span>`
+                : `<span class="status-tag tabular">${ico("check", "ico-xs")}<span>${escapeHtml(t.acceptedBy || "已接")} +${t.reward} 稻米</span></span>`
             }
           </div>
         </div>
@@ -407,7 +488,7 @@ async function handleAcceptTask(taskId, fromDetail = false) {
   });
   if (!res?.ok) return;
   if (res.alreadyAccepted) {
-    showToast("该互助任务刚刚已被其他伙伴接下啦");
+    showToast("该互助任务刚刚已被其他伙伴接下");
     renderTaskModalContent();
     return;
   }
@@ -423,13 +504,12 @@ async function handleAcceptTask(taskId, fromDetail = false) {
     renderTaskModalContent();
   }
 
-  // 在地图上触发从该摊位飞向顶栏米袋的金色稻米动画
   mapRenderer?.triggerRiceFlight(res.task.stallId, {
     reverse: true,
     count: Math.min(6, reward + 1),
-    label: `🤝 互助达成 +${reward}🌾`,
+    label: `互助达成 +${reward} 稻米`,
   });
-  showToast(`🎉 已接受「${res.task.stallName}」互助任务！稻米 +${reward} 粒已入袋`);
+  showToast(`已接受「${res.task.stallName}」互助任务，稻米 +${reward} 粒已入袋`);
 }
 
 async function handleCreateTask() {
@@ -454,20 +534,20 @@ async function handleCreateTask() {
   if (res?.ok) {
     document.getElementById("taskTitleInput").value = "";
     document.getElementById("taskPerkInput").value = "";
-    document.getElementById("newTaskFormBox").style.display = "none";
-    closeOverlay("taskOverlay");
+    document.getElementById("newTaskFormBox").hidden = true;
+    await closeDialog("taskDialog");
     if (res.broadcast) {
       enqueueTaskBroadcast(res.broadcast);
     }
     mapRenderer?.addRipple(
       mapRenderer.width * 0.5,
       mapRenderer.height * 0.45,
-      "#d4943a"
+      "#c98b2d"
     );
   }
 }
 
-// 独立扫码入驻立牌（始终使用公网 Vercel 地址，确保手机扫码可直接打开）
+// 独立扫码入驻立牌（始终使用公网 Vercel HTTPS 地址，确保手机扫码可直接打开）
 function openQrStandeeModal(boothId = "") {
   const cleanBooth = typeof boothId === "string" ? boothId : "";
   state.preferredBoothId = cleanBooth;
@@ -475,15 +555,23 @@ function openQrStandeeModal(boothId = "") {
   const onboardUrl = cleanBooth
     ? `${pubOrigin}/?mode=onboard&booth=${encodeURIComponent(cleanBooth)}`
     : `${pubOrigin}/?mode=onboard`;
+
+  const hintEl = document.getElementById("qrBoothHint");
+  if (hintEl) {
+    hintEl.textContent = cleanBooth
+      ? `已选定空闲展位 ${cleanBooth} · 手机扫码填表后即刻点亮该展位`
+      : "手机扫码填写摊位信息，提交后大屏活地图自动亮起风灯";
+  }
+
   document.getElementById("onboardDirectUrl").textContent = onboardUrl;
   const canvas = document.getElementById("onboardQrCanvas");
   drawQRToCanvas(canvas, onboardUrl, {
     pixelSize: 240,
     margin: 3,
-    darkColor: "#1f3126",
+    darkColor: "#1d2d23",
     lightColor: "#ffffff",
   });
-  openOverlay("qrStandeeOverlay");
+  openDialog("qrStandeeDialog");
 }
 
 function downloadStandeeImage() {
@@ -498,19 +586,19 @@ function downloadStandeeImage() {
 
   ctx.fillStyle = "#f5f2ea";
   ctx.fillRect(0, 0, 720, 960);
-  ctx.strokeStyle = "#4b6e58";
-  ctx.lineWidth = 6;
+  ctx.strokeStyle = "#355441";
+  ctx.lineWidth = 5;
   ctx.strokeRect(28, 28, 664, 904);
   ctx.strokeStyle = "#c98f36";
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.8;
   ctx.strokeRect(40, 40, 640, 880);
 
-  ctx.fillStyle = "#2f4b3a";
-  ctx.font = 'bold 42px "Songti SC", serif';
+  ctx.fillStyle = "#263f30";
+  ctx.font = 'bold 42px "Noto Serif SC", "Songti SC", serif';
   ctx.textAlign = "center";
-  ctx.fillText("乡集志 · 摊主极速入驻", 360, 128);
+  ctx.fillText("乡集 · 摊主极速入驻", 360, 128);
 
-  ctx.fillStyle = "#647569";
+  ctx.fillStyle = "#495b4e";
   ctx.font = "22px sans-serif";
   ctx.fillText("大理乡建市集活地图 · 扫码 10 秒点亮你的风物灯笼", 360, 176);
 
@@ -518,25 +606,25 @@ function downloadStandeeImage() {
   drawQRToCanvas(qrTemp, onboardUrl, {
     pixelSize: 440,
     margin: 3,
-    darkColor: "#1f3126",
+    darkColor: "#1d2d23",
     lightColor: "#ffffff",
   });
   ctx.drawImage(qrTemp, 140, 230, 440, 440);
 
-  ctx.fillStyle = "#2f4b3a";
+  ctx.fillStyle = "#263f30";
   ctx.font = "bold 24px sans-serif";
   ctx.fillText("微信 / 手机相机扫码直达入驻表单", 360, 738);
 
-  ctx.fillStyle = "#8a5a14";
+  ctx.fillStyle = "#633f0b";
   ctx.font = "19px sans-serif";
   ctx.fillText("支持绑定个人 xjdao.net 收款密钥 · 稻米 100% 直达摊主钱包", 360, 782);
 
-  ctx.fillStyle = "#647569";
+  ctx.fillStyle = "#495b4e";
   ctx.font = "15px monospace";
   ctx.fillText(onboardUrl, 360, 845);
 
   const a = document.createElement("a");
-  a.download = "乡集志-摊主扫码入驻立牌.png";
+  a.download = "乡集-摊主扫码入驻立牌.png";
   a.href = out.toDataURL("image/png");
   a.click();
 }
@@ -545,11 +633,10 @@ function downloadStandeeImage() {
 function openOnboardModal(standaloneScanMode = false, presetBooth = "") {
   const targetBooth = presetBooth || state.preferredBoothId || "";
   document.getElementById("returnUrlHint").textContent = `${getPublicOrigin()}/rice/return`;
-  document.getElementById("onboardModePill").textContent = standaloneScanMode
-    ? `📱 扫码极速入驻表单${targetBooth ? `（已锁定展位 ${targetBooth}）` : ""} · 填完即刻同步大屏`
-    : "供给端 · 10秒极速出摊";
+  document.getElementById("onboardSubHint").textContent = standaloneScanMode
+    ? `手机扫码极速入驻表单${targetBooth ? `（已锁定展位 ${targetBooth}）` : ""} · 提交后实时同步市集活地图`
+    : "填写摊位风物与来源公社，10 秒上架集市展位并生成专属宣纸海报";
 
-  // 填充空闲标准展位下拉框
   const taken = new Set(state.stalls.map((s) => s.boothId).filter(Boolean));
   const boothSelect = document.getElementById("fBoothId");
   const freeSlots = state.boothSlots.filter((b) => !taken.has(b.boothId));
@@ -564,23 +651,40 @@ function openOnboardModal(standaloneScanMode = false, presetBooth = "") {
     boothSelect.innerHTML = `<option value="">展位已满 · 自动加设临时展位</option>`;
   }
 
+  const dlg = document.getElementById("onboardDialog");
   if (standaloneScanMode) {
     document.body.classList.add("scan-onboard-mode");
+    dlg?.setAttribute("closedby", "closerequest");
+  } else {
+    dlg?.setAttribute("closedby", "any");
   }
-  openOverlay("onboardOverlay");
+  openDialog("onboardDialog");
 }
 
-function exitOnboardModal() {
+async function exitOnboardModal() {
   const wasScanMode = document.body.classList.contains("scan-onboard-mode");
-  document.body.classList.remove("scan-onboard-mode");
-  closeOverlay("onboardOverlay");
-  if (wasScanMode) {
+  await closeDialog("onboardDialog");
+  if (!wasScanMode) return;
+
+  const revealMap = () => {
+    document.body.classList.remove("scan-onboard-mode");
     window.history.replaceState({}, "", "/");
-    setTimeout(() => {
-      mapRenderer?.resize();
-      renderAll();
-    }, 30);
+    mapRenderer?.resize();
+    renderAll();
+  };
+
+  if (!document.startViewTransition) {
+    revealMap();
+    document.getElementById("appTitle")?.focus();
+    return;
   }
+
+  const transition = document.startViewTransition(() => {
+    revealMap();
+  });
+  transition.finished.finally(() => {
+    document.getElementById("appTitle")?.focus();
+  });
 }
 
 async function handleSubmitStall() {
@@ -615,7 +719,7 @@ async function handleSubmitStall() {
   if (!res?.ok || !res.stall) return;
 
   drawStallPoster(res.stall);
-  showToast(`🎉 「${res.stall.name}」已上架活地图并生成专属风物海报！`);
+  showToast(`「${res.stall.name}」已上架《乡集》活地图并生成专属风物海报`);
   document.getElementById("posterBox").scrollIntoView({ behavior: "smooth" });
 
   if (res.broadcast) {
@@ -648,25 +752,19 @@ function drawStallPoster(stall) {
   const box = document.getElementById("posterBox");
   const canvas = document.getElementById("posterCanvas");
   const ctx = canvas.getContext("2d");
-  box.style.display = "block";
+  box.hidden = false;
 
   const W = 720;
   const H = 1000;
   canvas.width = W;
   canvas.height = H;
 
-  // 宣纸温润底色 + 细腻暗纹
+  // 宣纸温润底色
   ctx.fillStyle = "#f6f3ea";
   ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = "rgba(75, 110, 88, 0.04)";
-  for (let y = 0; y < H; y += 24) {
-    for (let x = (y % 48 === 0 ? 0 : 12); x < W; x += 24) {
-      ctx.fillRect(x, y, 2, 2);
-    }
-  }
 
   // 宋锦双线边框
-  ctx.strokeStyle = "#3a5946";
+  ctx.strokeStyle = "#355441";
   ctx.lineWidth = 5;
   ctx.strokeRect(28, 28, W - 56, H - 56);
   ctx.strokeStyle = "#c98f36";
@@ -674,37 +772,37 @@ function drawStallPoster(stall) {
   ctx.strokeRect(40, 40, W - 80, H - 80);
 
   // 顶部刊头与篆刻红章
-  ctx.fillStyle = "#2f4b3a";
-  ctx.font = 'bold 22px "Songti SC", serif';
-  ctx.fillText("乡集志 · 大理苍洱乡建市集风物档案", 68, 96);
+  ctx.fillStyle = "#263f30";
+  ctx.font = 'bold 22px "Noto Serif SC", "Songti SC", serif';
+  ctx.fillText("乡集 · 大理苍洱乡建市集风物档案", 68, 96);
 
   // 右上角红泥篆刻章
-  ctx.fillStyle = "#b54434";
+  ctx.fillStyle = "#ab3f30";
   ctx.fillRect(W - 142, 66, 74, 74);
   ctx.strokeStyle = "#fff6f0";
   ctx.lineWidth = 2;
   ctx.strokeRect(W - 136, 72, 62, 62);
   ctx.fillStyle = "#fff8f2";
-  ctx.font = 'bold 20px "Songti SC", serif';
+  ctx.font = 'bold 20px "Noto Serif SC", "Songti SC", serif';
   ctx.fillText("乡建", W - 125, 100);
   ctx.fillText("共创", W - 125, 124);
 
-  // 来源公社胶囊
-  ctx.fillStyle = "#e3ece4";
+  // 来源公社铭牌
+  ctx.fillStyle = "#e4ece5";
   ctx.fillRect(68, 126, 440, 42);
-  ctx.fillStyle = "#2f4b3a";
+  ctx.fillStyle = "#263f30";
   ctx.font = "600 19px sans-serif";
   ctx.fillText(`${stall.node} · ${stall.distance}`, 84, 154);
 
-  // 摊位主标题
-  ctx.fillStyle = "#1f3126";
-  ctx.font = 'bold 48px "Songti SC", serif';
-  ctx.fillText(`${stall.icon || "🏮"} ${stall.name}`, 68, 246);
+  // 摊位主标题（纯粹宋体大字，无系统贴纸 Emoji）
+  ctx.fillStyle = "#1d2d23";
+  ctx.font = 'bold 48px "Noto Serif SC", "Songti SC", serif';
+  ctx.fillText(stall.name, 68, 246);
 
   // 金色分隔线与主理人信息
   ctx.fillStyle = "#c98f36";
-  ctx.fillRect(68, 274, 150, 5);
-  ctx.fillStyle = "#647569";
+  ctx.fillRect(68, 274, 150, 4);
+  ctx.fillStyle = "#495b4e";
   ctx.font = "19px sans-serif";
   ctx.fillText(
     `展位号：${stall.boothId || "A01"}  |  主理人：${stall.ownerName || "乡建伙伴"}  |  品类：${stall.category}`,
@@ -713,8 +811,8 @@ function drawStallPoster(stall) {
   );
 
   // 风物故事自动优雅折行
-  ctx.fillStyle = "#293d31";
-  ctx.font = '26px "Songti SC", serif';
+  ctx.fillStyle = "#24382c";
+  ctx.font = '26px "Noto Serif SC", "Songti SC", serif';
   const lines = wrapCanvasLines(ctx, stall.story, W - 136);
   let ty = 382;
   lines.slice(0, 7).forEach((ln) => {
@@ -722,8 +820,8 @@ function drawStallPoster(stall) {
     ty += 44;
   });
 
-  // 底部扫码直达卡片区
-  ctx.fillStyle = "#2f4b3a";
+  // 底部扫码直达区
+  ctx.fillStyle = "#263f30";
   ctx.fillRect(68, 720, W - 136, 206);
 
   const stallUrl = `${getPublicOrigin()}/?stall=${encodeURIComponent(stall.id)}`;
@@ -731,22 +829,22 @@ function drawStallPoster(stall) {
   drawQRToCanvas(qrCanvas, stallUrl, {
     pixelSize: 152,
     margin: 2,
-    darkColor: "#1f3126",
+    darkColor: "#1d2d23",
     lightColor: "#ffffff",
   });
   ctx.drawImage(qrCanvas, W - 240, 747, 152, 152);
 
   ctx.fillStyle = "#fdfaf2";
-  ctx.font = 'bold 25px "Songti SC", serif';
-  ctx.fillText("扫码进入《乡集志》点亮本摊", 94, 778);
+  ctx.font = 'bold 25px "Noto Serif SC", "Songti SC", serif';
+  ctx.fillText("扫码进入《乡集》点亮本摊", 94, 778);
   ctx.fillStyle = "#f2d399";
   ctx.font = "17.5px sans-serif";
-  ctx.fillText("🌾 送 1 粒稻米温热风灯 · 接任务结识摊主", 94, 822);
-  ctx.fillStyle = "rgba(255,255,255,0.8)";
+  ctx.fillText("送 1 粒稻米温热风灯 · 接任务结识摊主", 94, 822);
+  ctx.fillStyle = "rgba(255,255,255,0.82)";
   ctx.font = "15px sans-serif";
   ctx.fillText(
     stall.walletMode === "vendor_direct"
-      ? "✓ 已直连摊主个人 xjdao 钱包，散集后长期连接"
+      ? "已直连摊主个人 xjdao 钱包，散集后长期连接"
       : "让每一次线下市集偶遇，生长为去中心化长期互助",
     94,
     864
@@ -761,19 +859,22 @@ function openShareModal(stallId = null) {
   const linkedBox = document.getElementById("shareLinkedStallBox");
 
   if (stall) {
-    input.value = `在大理《乡集志》市集偶遇了来自「${stall.node}」的【${stall.name}】${stall.icon}！${stall.story.slice(0, 68)} 欢迎大家用稻米点亮支持～ #乡建DAO #苍洱市集`;
-    linkedBox.style.display = "block";
+    input.value = `在大理《乡集》偶遇了来自「${stall.node}」的【${stall.name}】！${stall.story.slice(0, 68)} 欢迎大家用稻米点亮支持～ #乡建DAO #大理乡集`;
+    linkedBox.hidden = false;
     linkedBox.innerHTML = `
-      <div class="ledger-item-top"><span>关联摊位卡片：${escapeHtml(stall.icon)} ${escapeHtml(stall.name)}</span><span>${escapeHtml(stall.node)}</span></div>
-      <div class="ledger-item-sub">${escapeHtml(getPublicOrigin())}/?stall=${escapeHtml(stall.id)}</div>
+      <div class="ledger-entry-top">
+        <span>关联摊位：${escapeHtml(stall.boothId || "")} ${escapeHtml(stall.name)}</span>
+        <span>${escapeHtml(stall.node)}</span>
+      </div>
+      <div class="ledger-entry-sub">${escapeHtml(getPublicOrigin())}/?stall=${escapeHtml(stall.id)}</div>
     `;
   } else {
-    input.value = `正在大理逛《乡集志》乡建市集！五湖四海的合作社与新农人聚在苍山洱海间，做互助任务还能领稻米点亮摊头风灯 🌾 #乡建DAO`;
-    linkedBox.style.display = "none";
+    input.value = `正在大理逛《乡集》乡建市集！五湖四海的合作社与新农人聚在苍山洱海间，做互助任务还能领稻米点亮摊头风灯 #乡建DAO #大理乡集`;
+    linkedBox.hidden = true;
   }
 
   document.getElementById("shareCharCount").textContent = `${[...input.value].length} / 300`;
-  openOverlay("shareOverlay");
+  openDialog("shareDialog");
 }
 
 async function handleConfirmShare() {
@@ -795,8 +896,8 @@ async function handleConfirmShare() {
   });
 
   if (res?.ok) {
-    closeOverlay("shareOverlay");
-    showToast("📢 动态文字已提交！（正式版接入 xjdao OAuth 后将同步直发社区动态流）");
+    await closeDialog("shareDialog");
+    showToast("动态文字已提交（接入 xjdao OAuth 后将同步直发社区动态流）");
   }
 }
 
@@ -807,30 +908,29 @@ function handleBlindBox() {
     showToast("当前分类没有可抽取的摊位，先切回「全部风物」试试");
     return;
   }
-  showToast("🎲 聚光灯正在苍洱市集间寻访今日有缘摊主…");
+  showToast("聚光灯正在市集街巷间寻访今日有缘摊主…");
   mapRenderer?.runBlindBoxSpotlight((picked) => {
     const quote = FORTUNE_QUOTES[Math.floor(Math.random() * FORTUNE_QUOTES.length)];
     const box = document.getElementById("fortuneCardBox");
+    const iconName = resolveStallIconName(picked);
     box.innerHTML = `
+      <div class="dialog-head" style="justify-content:center;border-bottom:none;padding-bottom:2px;">
+        <h1 id="fortuneDialogTitle">${ico(iconName)}<span>${escapeHtml(picked.name)}</span></h1>
+      </div>
+      <div class="meta">${escapeHtml(picked.boothId || "A01")} 展位 · ${escapeHtml(picked.node)} · ${escapeHtml(picked.distance)}</div>
       <div class="fortune-stamp">苍洱赶集 · 上上缘签</div>
-      <h3 style="font-family:var(--serif);font-size:24px;margin:6px 0;">
-        ${escapeHtml(picked.icon || "🏮")} ${escapeHtml(picked.name)}
-      </h3>
-      <div class="meta" style="margin-bottom:12px;">${escapeHtml(picked.node)} · ${escapeHtml(picked.distance)}</div>
-      <p style="font-family:var(--serif);font-size:15.5px;line-height:1.75;color:var(--ink);margin:12px 0;">
-        「${escapeHtml(quote)}」
-      </p>
+      <p class="fortune-quote">「${escapeHtml(quote)}」</p>
       <div class="actions-row">
-        <button type="button" id="closeFortuneOnlyBtn">收下签文</button>
+        <button type="button" id="closeFortuneOnlyBtn" autofocus>收下签文</button>
         <button type="button" class="gold" id="goFortuneStallBtn">去逛逛这家摊位 →</button>
       </div>
     `;
-    document.getElementById("closeFortuneOnlyBtn").onclick = () => closeOverlay("fortuneOverlay");
-    document.getElementById("goFortuneStallBtn").onclick = () => {
-      closeOverlay("fortuneOverlay");
+    document.getElementById("closeFortuneOnlyBtn").onclick = () => closeDialog("fortuneDialog");
+    document.getElementById("goFortuneStallBtn").onclick = async () => {
+      await closeDialog("fortuneDialog");
       openStallDetail(picked.id);
     };
-    openOverlay("fortuneOverlay");
+    openDialog("fortuneDialog");
   });
 }
 
@@ -839,35 +939,39 @@ function openRoleModal() {
   const container = document.getElementById("personaList");
   container.innerHTML = PERSONAS.map(
     (p) => `
-    <div class="task-card" style="padding:10px 14px;cursor:pointer;" data-persona="${escapeHtml(p.name)}">
+    <div class="list-row list-row-clickable" role="button" tabindex="0" data-persona="${escapeHtml(p.name)}">
       <div>
-        <div style="font-weight:600;">👤 ${escapeHtml(p.name)}</div>
+        <div style="font-weight:600;display:flex;align-items:center;gap:6px;">
+          ${ico("user", "ico-sm")}
+          <span>${escapeHtml(p.name)}</span>
+        </div>
         <div class="meta">${escapeHtml(p.tag)}</div>
       </div>
-      <span class="node-pill">${state.userName === p.name ? "当前使用" : "切换"}</span>
+      <span class="${state.userName === p.name ? "status-tag" : "meta"}">${
+        state.userName === p.name ? "当前使用" : "切换"
+      }</span>
     </div>
   `
   ).join("");
 
   container.querySelectorAll("[data-persona]").forEach((el) => {
-    el.addEventListener("click", () => {
+    const activate = async () => {
       state.userName = el.dataset.persona;
       saveUserLocal();
       updateHeaderWallet(false);
-      closeOverlay("roleOverlay");
+      await closeDialog("roleDialog");
       showToast(`已切换体验身份为：${state.userName}`);
+    };
+    el.addEventListener("click", activate);
+    el.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        activate();
+      }
     });
   });
 
-  openOverlay("roleOverlay");
-}
-
-function openOverlay(id) {
-  document.getElementById(id)?.classList.add("open");
-}
-
-function closeOverlay(id) {
-  document.getElementById(id)?.classList.remove("open");
+  openDialog("roleDialog");
 }
 
 // 与服务端 /api/state 通信同步
@@ -890,12 +994,10 @@ function applyServerSnapshot(data, isInitial = false) {
 
   if (Array.isArray(data.broadcasts) && data.broadcasts.length) {
     if (isInitial) {
-      // 首次进入页面：记录历史广播，仅将最新一条在 1.2 秒后轻柔弹出一次，展示约 3 秒自动淡出效果
       data.broadcasts.slice(1).forEach((b) => state.seenBroadcastIds.add(b.id));
       const latest = data.broadcasts[0];
       setTimeout(() => enqueueTaskBroadcast(latest), 1100);
     } else {
-      // 轮询发现其他手机新发布的互助任务：主界面立即弹出 3 秒广播！
       [...data.broadcasts].reverse().forEach((b) => enqueueTaskBroadcast(b));
     }
   }
@@ -916,7 +1018,6 @@ async function postStateAction(payload) {
       return null;
     }
     if (data.state) {
-      // 先将刚自己生成的广播标记或交由调用方触发，避免重复入队
       if (data.broadcast) {
         data.state.broadcasts?.forEach((b) => {
           if (b.id !== data.broadcast.id) state.seenBroadcastIds.add(b.id);
@@ -932,45 +1033,97 @@ async function postStateAction(payload) {
 }
 
 function bindGlobalUI() {
-  // 点击背景蒙层关闭
-  document.querySelectorAll(".overlay").forEach((ov) => {
-    ov.addEventListener("click", (e) => {
-      if (e.target === ov) ov.classList.remove("open");
-    });
-  });
-  document.querySelectorAll("[data-close]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (btn.dataset.close === "onboardOverlay") {
+  // 统一接管原生 <dialog> 的 Esc 关闭动效、returnValue 重置与 closedby="any" 跨浏览器兼容回退
+  document.querySelectorAll("dialog.modal-dialog").forEach((dlg) => {
+    dlg.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      if (dlg.id === "onboardDialog") {
         exitOnboardModal();
       } else {
-        closeOverlay(btn.dataset.close);
+        closeDialog(dlg);
+      }
+    });
+
+    dlg.addEventListener("close", () => {
+      dlg.returnValue = "";
+      if (dlg.id === "detailDialog") {
+        state.selectedStallId = null;
+        renderAll();
+      }
+    });
+  });
+
+  // Fallback for browsers without native <dialog closedby="any"> support (e.g. Safari)
+  if (!("closedBy" in HTMLDialogElement.prototype)) {
+    const isOutsideDialog = (event, dialog) => {
+      const rect = dialog.getBoundingClientRect();
+      return (
+        event.clientX < rect.left ||
+        event.clientX > rect.right ||
+        event.clientY < rect.top ||
+        event.clientY > rect.bottom
+      );
+    };
+
+    document.querySelectorAll("dialog.modal-dialog").forEach((dialog) => {
+      let pressedOutside = false;
+      dialog.addEventListener("pointerdown", (event) => {
+        pressedOutside =
+          dialog.getAttribute("closedby") === "any" &&
+          event.target === dialog &&
+          isOutsideDialog(event, dialog);
+      });
+      dialog.addEventListener("pointerup", (event) => {
+        if (
+          pressedOutside &&
+          dialog.getAttribute("closedby") === "any" &&
+          event.target === dialog &&
+          isOutsideDialog(event, dialog)
+        ) {
+          if (dialog.id === "onboardDialog") {
+            exitOnboardModal();
+          } else {
+            closeDialog(dialog);
+          }
+        }
+        pressedOutside = false;
+      });
+    });
+  }
+
+  document.querySelectorAll("[data-close]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (btn.dataset.close === "onboardDialog") {
+        exitOnboardModal();
+      } else {
+        closeDialog(btn.dataset.close);
       }
     });
   });
 
   document.getElementById("userRoleBtn").onclick = openRoleModal;
-  document.getElementById("saveCustomRoleBtn").onclick = () => {
+  document.getElementById("saveCustomRoleBtn").onclick = async () => {
     const v = document.getElementById("customRoleInput").value.trim();
     if (!v) return;
     state.userName = v.slice(0, 20);
     saveUserLocal();
     updateHeaderWallet(false);
-    closeOverlay("roleOverlay");
+    await closeDialog("roleDialog");
     showToast(`已切换身份为：${state.userName}`);
   };
 
   document.getElementById("openTasksBtn").onclick = openTaskModal;
   document.getElementById("toggleNewTaskFormBtn").onclick = () => {
     const box = document.getElementById("newTaskFormBox");
-    box.style.display = box.style.display === "none" ? "block" : "none";
+    box.hidden = !box.hidden;
   };
   document.getElementById("submitNewTaskBtn").onclick = handleCreateTask;
 
-  // 点击顶栏唯一的「+ 摊主入驻」按钮 → 弹出入驻二维码，扫码后进入表单页
+  // 点击顶栏唯一的「摊主入驻」按钮 → 弹出入驻二维码，扫码后进入独立表单页
   document.getElementById("openOnboardBtn").onclick = () => openQrStandeeModal("");
   document.getElementById("downloadStandeeBtn").onclick = downloadStandeeImage;
-  document.getElementById("jumpToOnboardBtn").onclick = () => {
-    closeOverlay("qrStandeeOverlay");
+  document.getElementById("jumpToOnboardBtn").onclick = async () => {
+    await closeDialog("qrStandeeDialog");
     openOnboardModal(false, state.preferredBoothId);
   };
 
@@ -978,7 +1131,7 @@ function bindGlobalUI() {
   document.getElementById("downloadPosterBtn").onclick = () => {
     const canvas = document.getElementById("posterCanvas");
     const a = document.createElement("a");
-    a.download = "乡集志-风物海报.png";
+    a.download = "乡集-风物海报.png";
     a.href = canvas.toDataURL("image/png");
     a.click();
   };
@@ -998,8 +1151,8 @@ function bindGlobalUI() {
       method: "POST",
     });
     await fetchServerState(false);
-    mapRenderer?.triggerRiceFlight(targetId, { label: "🏮 硬件脉冲已触发" });
-    showToast(`⚡ 已向「${targetId}」发送实体摊头灯笼亮灯脉冲！`);
+    mapRenderer?.triggerRiceFlight(targetId, { label: "硬件脉冲已触发" });
+    showToast(`已向「${targetId}」发送实体摊头灯笼亮灯脉冲`);
   };
 
   // 品类筛选
@@ -1012,7 +1165,7 @@ function bindGlobalUI() {
     renderAll();
   });
 
-  // 双尺度视图切换（苍洱市集现场 ↔ 全国乡建溯源）
+  // 双尺度视图切换（市集展位图 ↔ 乡建溯源）
   document.getElementById("viewModeSwitch").addEventListener("click", (e) => {
     const btn = e.target.closest(".seg-btn");
     if (!btn) return;
@@ -1029,7 +1182,7 @@ function bindGlobalUI() {
     renderAll();
   };
 
-  // 时间余温衰减滑块（联动昼夜光影）
+  // 时间余温衰减滑块
   document.getElementById("decaySlider").addEventListener("input", (e) => {
     state.simDays = Number(e.target.value);
     document.getElementById("decayLabel").textContent =
@@ -1056,11 +1209,12 @@ async function init() {
     const cfg = await r.json();
     state.riceConfig = cfg;
     const badge = document.getElementById("envBadge");
+    const badgeText = document.getElementById("envBadgeText");
     if (cfg.configured) {
-      badge.textContent = "🟢 已连 xjdao.net 测试站";
+      badgeText.textContent = "已连 xjdao.net 测试站";
       badge.classList.add("live");
     } else {
-      badge.textContent = "🟡 测试站待配密钥（支持摊主独立绑码）";
+      badgeText.textContent = "测试站待配密钥 · 支持摊主独立绑码";
     }
   } catch {}
 
@@ -1088,13 +1242,13 @@ async function init() {
     setTimeout(() => {
       mapRenderer?.triggerRiceFlight(litStall, {
         count: 6,
-        label: "🌾 xjdao 支付成功！",
+        label: "xjdao 支付成功",
       });
       if (s) openStallDetail(litStall);
       const destMsg =
         walletMode === "vendor_direct" ? "稻米已直达摊主个人钱包" : "测试站核验通过";
       showToast(
-        `🌾 支付成功！已点亮「${s?.name || litStall}」（${destMsg}${txId ? ` · 交易号 ${txId.slice(0, 8)}…` : ""}）`
+        `支付成功，已点亮「${s?.name || litStall}」（${destMsg}${txId ? ` · 交易号 ${txId.slice(0, 8)}…` : ""}）`
       );
     }, 350);
     window.history.replaceState({}, "", "/");
@@ -1103,7 +1257,7 @@ async function init() {
     window.history.replaceState({}, "", "/");
   }
 
-  // 4. 每 3.2 秒轻量同步多端状态（台下手机扫码入驻或发新任务，大屏自动亮灯并弹出 3 秒广播）
+  // 4. 每 3.2 秒轻量同步多端状态
   setInterval(() => {
     if (!document.hidden) fetchServerState(false);
   }, 3200);

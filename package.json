@@ -1,9 +1,9 @@
 {
-  "name": "xiangjizhi",
-  "version": "2.0.0",
+  "name": "xiangji",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
-  "description": "乡集志 - 大理乡建市集活地图 & 乡建DAO互助社区经济",
+  "description": "乡集 - 大理乡建市集活地图 & 乡建DAO互助社区经济",
   "scripts": {
     "dev": "node dev.mjs"
   }

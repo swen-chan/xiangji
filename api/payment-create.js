@@ -33,7 +33,7 @@ export default async function handler(req, res) {
       });
     }
 
-    const externalOrderId = `xjz-${stallId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const externalOrderId = `xj-${stallId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
     const upstream = await fetch(`${apiBase}/v1/payment-intents`, {
       method: "POST",
@@ -97,7 +97,7 @@ export default async function handler(req, res) {
     const secureFlag = checkout.protocol === "https:" ? "; Secure" : "";
     res.setHeader(
       "Set-Cookie",
-      `xjz_order_ctx=${sealed}; Path=/; Max-Age=2100; HttpOnly; SameSite=Lax${secureFlag}`
+      `xiangji_order_ctx=${sealed}; Path=/; Max-Age=2100; HttpOnly; SameSite=Lax${secureFlag}`
     );
 
     return res.status(200).json({

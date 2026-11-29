@@ -30,7 +30,9 @@ export default async function handler(req, res) {
 
   // 1. 查找本地订单或解密回跳上下文（防冷启动）
   const cached = getOrder(String(riceOrderId));
-  const cookieCtx = unsealOrderContext(readCookie(req, "xjz_order_ctx"));
+  const cookieCtx = unsealOrderContext(
+    readCookie(req, "xiangji_order_ctx") || readCookie(req, "xjz_order_ctx")
+  );
   const matchedCtx =
     cached || (cookieCtx?.ricePaymentId === String(riceOrderId) ? cookieCtx : null);
 
@@ -75,7 +77,7 @@ export default async function handler(req, res) {
     }
 
     if (!stallId && typeof payment.external_order_id === "string") {
-      const match = payment.external_order_id.match(/^xjz-(.+)-\d{13}-[a-z0-9]+$/);
+      const match = payment.external_order_id.match(/^(?:xj|xjz)-(.+)-\d{13}-[a-z0-9]+$/);
       if (match) stallId = match[1];
     }
 
@@ -113,7 +115,7 @@ export default async function handler(req, res) {
       params.set("tx_id", String(payment.transaction_id));
     }
 
-    res.setHeader("Set-Cookie", "xjz_order_ctx=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax");
+    res.setHeader("Set-Cookie", "xiangji_order_ctx=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax");
     res.writeHead(303, { Location: `/?${params.toString()}`, "Cache-Control": "no-store" });
     return res.end();
   } catch {

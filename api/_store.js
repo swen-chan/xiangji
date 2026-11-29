@@ -253,6 +253,16 @@ const DEFAULT_FLOWS = [
     type: "seed",
     createdAt: now - 300000,
   },
+  {
+    id: "flow-init-4",
+    fromStallId: "stall-mushroom",
+    toStallId: "stall-tea",
+    actor: "林生 → 岩温",
+    summary: "苍山风干野菌佐景迈炭火百抖茶",
+    rice: 3,
+    type: "barter",
+    createdAt: now - 190000,
+  },
 ];
 
 function createInitialStore() {
@@ -280,13 +290,13 @@ function createInitialStore() {
   };
 }
 
-const globalStore = globalThis.__XIANGJIZHI_STORE__ || createInitialStore();
-globalThis.__XIANGJIZHI_STORE__ = globalStore;
+const globalStore = globalThis.__XIANGJI_STORE__ || createInitialStore();
+globalThis.__XIANGJI_STORE__ = globalStore;
 
 // 可选 Upstash Redis REST 同步（配置环境变量后跨冷启动自动持久化，零 npm 依赖）
 const REDIS_URL = (process.env.UPSTASH_REDIS_REST_URL || "").replace(/\/$/, "");
 const REDIS_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || "";
-const REDIS_STATE_KEY = "xiangjizhi:v2:state";
+const REDIS_STATE_KEY = "xiangji:v2:state";
 let redisHydrated = false;
 
 async function redisCmd(command) {
@@ -582,7 +592,7 @@ function getCookieKey() {
   const seed =
     process.env.COOKIE_SECRET ||
     process.env.RICE_PAYMENT_KEY ||
-    "xiangjizhi-xjdao-hackathon-fallback-seed";
+    "xiangji-xjdao-hackathon-fallback-seed";
   return createHash("sha256").update(seed).digest();
 }
 

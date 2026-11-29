@@ -2,21 +2,160 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
-  <title>乡集志 · 大理乡建市集活地图</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>乡集 · 大理乡建市集活地图</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <div class="toast" id="toast"></div>
+  <!-- 统一 1.75px 笔触矢量图标系统（24×24 viewBox） -->
+  <svg class="svg-sprite" aria-hidden="true">
+    <defs>
+      <symbol id="ico-wheat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 21V9" />
+        <path d="M12 15c-3 0-5-2-5-5 3 0 5 2 5 5Z" />
+        <path d="M12 15c3 0 5-2 5-5-3 0-5 2-5 5Z" />
+        <path d="M12 10.5c-2.8 0-4.5-1.8-4.5-4.5 2.8 0 4.5 1.8 4.5 4.5Z" />
+        <path d="M12 10.5c2.8 0 4.5-1.8 4.5-4.5-2.8 0-4.5 1.8-4.5 4.5Z" />
+        <path d="M12 6V3" />
+      </symbol>
+      <symbol id="ico-sprout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 21v-9" />
+        <path d="M12 13c-4.2 0-7-2.6-7-6.5 4.2 0 7 2.6 7 6.5Z" />
+        <path d="M12 15c3.8 0 6.5-2.3 6.5-5.8-3.8 0-6.5 2.3-6.5 5.8Z" />
+        <path d="M8 21h8" />
+      </symbol>
+      <symbol id="ico-tea" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 11h12v3a6 6 0 0 1-12 0v-3Z" />
+        <path d="M16 12h2a2.5 2.5 0 0 1 0 5h-2.3" />
+        <path d="M7.5 6.5c0-1.2 1-1.8 1-3" />
+        <path d="M11.5 6.5c0-1.2 1-1.8 1-3" />
+        <path d="M5 21h10" />
+      </symbol>
+      <symbol id="ico-mushroom" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 13a8 8 0 0 1 16 0H4Z" />
+        <path d="M10 13v5.5a2 2 0 0 0 4 0V13" />
+        <circle cx="9.5" cy="9.5" r="0.8" fill="currentColor" />
+        <circle cx="14.2" cy="8.8" r="0.8" fill="currentColor" />
+      </symbol>
+      <symbol id="ico-craft" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 4h6l-1 3.5c2.5 1.8 4 4.3 4 7.2A5.3 5.3 0 0 1 12.7 20h-1.4A5.3 5.3 0 0 1 6 14.7c0-2.9 1.5-5.4 4-7.2L9 4Z" />
+        <path d="M7.2 13.5c3.2-1.4 6.4 1.4 9.6 0" />
+      </symbol>
+      <symbol id="ico-coffee" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 5h12l-3.2 7.5a2.8 2.8 0 0 1-5.6 0L6 5Z" />
+        <path d="M5 14h14" />
+        <path d="M8 14l1 6h6l1-6" />
+        <path d="M17.5 7.5H19a2 2 0 0 1 0 4h-2" />
+      </symbol>
+      <symbol id="ico-lantern" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 4h6" />
+        <path d="M12 2v2" />
+        <rect x="6" y="6" width="12" height="12" rx="5" />
+        <path d="M10 6v12M14 6v12" />
+        <path d="M9 20h6" />
+        <path d="M12 18v4" />
+      </symbol>
+      <symbol id="ico-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="8" r="3.6" />
+        <path d="M5.5 19.5a6.8 6.8 0 0 1 13 0" />
+      </symbol>
+      <symbol id="ico-hands" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M7.5 14.5 11 11a2.2 2.2 0 0 1 3.1 0l3.4 3.4" />
+        <path d="M3.5 11.5 7 8a2.5 2.5 0 0 1 3.5 0l1.5 1.5" />
+        <path d="M20.5 11.5 17 8a2.5 2.5 0 0 0-3.5 0L12 9.5" />
+        <path d="m6.5 13.5 4.2 4.2a2.2 2.2 0 0 0 3.1 0l3.7-3.7" />
+      </symbol>
+      <symbol id="ico-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 5v14M5 12h14" />
+      </symbol>
+      <symbol id="ico-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="12 3.4 14.7 8.8 20.6 9.7 16.3 13.9 17.3 19.8 12 17 6.7 19.8 7.7 13.9 3.4 9.7 9.3 8.8 12 3.4" />
+      </symbol>
+      <symbol id="ico-star-filled" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="12 3.4 14.7 8.8 20.6 9.7 16.3 13.9 17.3 19.8 12 17 6.7 19.8 7.7 13.9 3.4 9.7 9.3 8.8 12 3.4" />
+      </symbol>
+      <symbol id="ico-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3.5" y="4" width="7" height="6.5" rx="1.5" />
+        <rect x="13.5" y="4" width="7" height="6.5" rx="1.5" />
+        <rect x="3.5" y="13.5" width="7" height="6.5" rx="1.5" />
+        <rect x="13.5" y="13.5" width="7" height="6.5" rx="1.5" />
+      </symbol>
+      <symbol id="ico-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="M3.8 12h16.4" />
+        <path d="M12 3.5a13 13 0 0 1 3.4 8.5A13 13 0 0 1 12 20.5a13 13 0 0 1-3.4-8.5A13 13 0 0 1 12 3.5Z" />
+      </symbol>
+      <symbol id="ico-flow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="6" cy="17" r="2.5" />
+        <circle cx="18" cy="7" r="2.5" />
+        <path d="M8.2 15.5c2.2-4.8 5.4-2.2 7.6-7" />
+        <circle cx="17" cy="17" r="2" />
+        <path d="M8.5 17h6.5" />
+      </symbol>
+      <symbol id="ico-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="M12 7.5V12l3 2" />
+      </symbol>
+      <symbol id="ico-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M13 3 5.5 13.5H12L11 21l7.5-10.5H12L13 3Z" />
+      </symbol>
+      <symbol id="ico-megaphone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m4 11 13-5v12L4 13v-2Z" />
+        <path d="M7.5 13.8 9 19h2.2l-1.1-4.2" />
+        <path d="M19.5 9.5a3.5 3.5 0 0 1 0 5" />
+      </symbol>
+      <symbol id="ico-lot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M7 9h10l-1 11H8L7 9Z" />
+        <path d="M9.5 9V4.5M12 9V3M14.5 9V5" />
+        <path d="M7.5 13.5h9" />
+      </symbol>
+      <symbol id="ico-compass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="8.5" />
+        <polygon points="15.5 8.5 13.3 13.3 8.5 15.5 10.7 10.7 15.5 8.5" />
+      </symbol>
+      <symbol id="ico-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="8.5" cy="12" r="4" />
+        <path d="M12.5 12H21M18 12v3M21 12v2.5" />
+      </symbol>
+      <symbol id="ico-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 4v11" />
+        <path d="m8 11 4 4 4-4" />
+        <path d="M5 19h14" />
+      </symbol>
+      <symbol id="ico-qr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="4" y="4" width="6" height="6" rx="1" />
+        <rect x="14" y="4" width="6" height="6" rx="1" />
+        <rect x="4" y="14" width="6" height="6" rx="1" />
+        <path d="M14 14h3v3h-3zM19 14v3M14 19h6" />
+      </symbol>
+      <symbol id="ico-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 4 3.5 11l6.2 2.6L17 7l-4.6 7.3L15 20.5 20 4Z" />
+      </symbol>
+      <symbol id="ico-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 6l12 12M18 6 6 18" />
+      </symbol>
+      <symbol id="ico-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m5 12.5 4.5 4.5L19 7.5" />
+      </symbol>
+    </defs>
+  </svg>
 
-  <div class="app">
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <div class="app" id="appRoot">
     <header class="top-header">
       <div class="brand">
-        <div class="brand-seal">乡建共创</div>
+        <div class="brand-seal" aria-hidden="true">乡建共创</div>
         <div class="brand-title-wrap">
-          <h1>
-            乡集志
-            <span class="env-dot-tag" id="envBadge">连接 xjdao.net 测试站中…</span>
+          <h1 id="appTitle" tabindex="-1">
+            乡集
+            <span class="env-dot-tag" id="envBadge">
+              <span class="status-dot" id="envStatusDot"></span>
+              <span id="envBadgeText">连接 xjdao.net 测试站中…</span>
+            </span>
           </h1>
           <p>大理苍洱乡建市集活地图 · 以图记乡，以米连人，让每一次赶集成为长期互助</p>
         </div>
@@ -24,48 +163,74 @@
 
       <div class="header-actions">
         <button type="button" class="user-wallet-pill" id="userRoleBtn" title="点击切换演示身份">
-          <span id="userNameLabel">👤 赶集青年·小周</span>
-          <span class="rice-bag" id="riceBagBadge">🌾 6 稻米</span>
+          <svg class="ico" aria-hidden="true"><use href="#ico-user"></use></svg>
+          <span id="userNameLabel">赶集青年·小周</span>
+          <span class="rice-bag" id="riceBagBadge">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-wheat"></use></svg>
+            <span id="riceBagCount">6 稻米</span>
+          </span>
         </button>
         <button type="button" class="soft-gold" id="openTasksBtn">
-          🤝 互助任务
+          <svg class="ico" aria-hidden="true"><use href="#ico-hands"></use></svg>
+          <span>互助任务</span>
           <span class="count-badge" id="openTaskCount">0</span>
         </button>
         <button type="button" class="primary" id="openOnboardBtn">
-          + 摊主入驻
+          <svg class="ico" aria-hidden="true"><use href="#ico-plus"></use></svg>
+          <span>摊主入驻</span>
         </button>
       </div>
     </header>
 
     <div class="toolbar">
-      <div class="filters" id="filters">
+      <div class="filters" id="filters" role="group" aria-label="风物品类筛选">
         <button type="button" class="pill active" data-cat="全部">全部风物</button>
-        <button type="button" class="pill" data-cat="生态农产">🌾 生态农产</button>
-        <button type="button" class="pill" data-cat="美食饮品">🍵 美食饮品</button>
-        <button type="button" class="pill" data-cat="手作器物">🧵 手作器物</button>
-        <button type="button" class="pill" data-cat="已收藏">★ 已收藏</button>
+        <button type="button" class="pill" data-cat="生态农产">
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-wheat"></use></svg>
+          <span>生态农产</span>
+        </button>
+        <button type="button" class="pill" data-cat="美食饮品">
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-tea"></use></svg>
+          <span>美食饮品</span>
+        </button>
+        <button type="button" class="pill" data-cat="手作器物">
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-craft"></use></svg>
+          <span>手作器物</span>
+        </button>
+        <button type="button" class="pill" data-cat="已收藏">
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-star"></use></svg>
+          <span>已收藏</span>
+        </button>
       </div>
 
       <div class="map-controls">
-        <div class="seg-switch" id="viewModeSwitch">
-          <button type="button" class="seg-btn active" data-mode="local">🏮 市集展位图</button>
-          <button type="button" class="seg-btn" data-mode="origin">🌏 乡建溯源</button>
+        <div class="seg-switch" id="viewModeSwitch" role="group" aria-label="舆图尺度切换">
+          <button type="button" class="seg-btn active" data-mode="local">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-grid"></use></svg>
+            <span>市集展位图</span>
+          </button>
+          <button type="button" class="seg-btn" data-mode="origin">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-globe"></use></svg>
+            <span>乡建溯源</span>
+          </button>
         </div>
-        <button type="button" class="pill flow-toggle active" id="toggleFlowsBtn" title="显示/隐藏摊际与社区互助流转脉络">
-          🌾 互助脉络
+        <button type="button" class="pill flow-toggle active" id="toggleFlowsBtn" title="显示或隐藏摊际与社区互助流转脉络">
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-flow"></use></svg>
+          <span>互助脉络</span>
         </button>
-        <div class="decay-box" title="拖动模拟散集后时间流逝：无人互动的摊位渐暗，持续互助点亮的摊位如田野风灯常明">
-          <span>⏳ 余温模拟</span>
+        <label class="decay-box" for="decaySlider" title="拖动模拟散集后时间流逝：无人互动的摊位渐暗，持续互助点亮的摊位如田野风灯常明">
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-clock"></use></svg>
+          <span>余温模拟</span>
           <input type="range" id="decaySlider" min="0" max="15" value="0" />
           <span class="decay-val" id="decayLabel">今天</span>
-        </div>
+        </label>
       </div>
     </div>
 
     <div class="map-card">
       <div class="map-stage" id="mapStage">
         <!-- 主界面 3 秒自动淡出任务广播槽 -->
-        <div class="task-broadcast-slot" id="broadcastSlot"></div>
+        <div class="task-broadcast-slot" id="broadcastSlot" aria-live="polite"></div>
 
         <!-- 多层动态活舆图画布 + 摊位风灯层 -->
         <canvas id="mapCanvasSurface"></canvas>
@@ -74,238 +239,265 @@
         <!-- 左下角：ESP32 实体摊头灯笼硬件脉冲数字孪生 -->
         <div class="hw-twin-bar" id="hwTwinBar" title="对应接口 GET /api/hardware-pulse">
           <span class="hw-bulb" id="hwBulb"></span>
-          <span id="hwStatusText">🏮 实体摊头灯笼 · 待机</span>
-          <button type="button" class="hw-mini-btn" id="testHwPulseBtn">⚡ 试亮灯</button>
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-lantern"></use></svg>
+          <span id="hwStatusText">实体摊头灯笼 · 待机</span>
+          <button type="button" class="hw-mini-btn" id="testHwPulseBtn">
+            <svg class="ico ico-xs" aria-hidden="true"><use href="#ico-bolt"></use></svg>
+            <span>试亮灯</span>
+          </button>
         </div>
 
         <!-- 右下角：社区动态与缘分盲盒 -->
         <div class="map-float">
-          <button type="button" id="openShareGlobalBtn">📢 发社区动态</button>
-          <button type="button" class="gold" id="blindBoxBtn">🎲 缘分盲盒</button>
+          <button type="button" id="openShareGlobalBtn">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-megaphone"></use></svg>
+            <span>发社区动态</span>
+          </button>
+          <button type="button" class="gold" id="blindBoxBtn">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-lot"></use></svg>
+            <span>缘分盲盒</span>
+          </button>
         </div>
       </div>
     </div>
 
-    <section class="ledger-strip-card">
-      <div class="ledger-strip-head">
-        <h3>🌾 市集互助流转志</h3>
+    <section class="ledger-section" aria-labelledby="ledgerHeading">
+      <div class="ledger-head">
+        <h2 id="ledgerHeading">
+          <svg class="ico" aria-hidden="true"><use href="#ico-wheat"></use></svg>
+          <span>市集互助流转志</span>
+        </h2>
         <span class="meta">每一次接任务搭把手、送稻米、新摊入驻都会实时记录在此</span>
       </div>
-      <div class="ledger-strip-list" id="ledgerList"></div>
+      <div class="ledger-list" id="ledgerList"></div>
     </section>
   </div>
 
-  <!-- 1. 摊位详情抽屉 -->
-  <div class="overlay" id="detailOverlay">
-    <div class="sheet" id="detailSheet"></div>
-  </div>
+  <!-- 1. 摊位详情模态对话框（原生 <dialog>，支持 Esc 与背景轻点关闭） -->
+  <dialog class="modal-dialog" id="detailDialog" closedby="any" aria-labelledby="detailDialogTitle">
+    <div id="detailSheet"></div>
+  </dialog>
 
-  <!-- 2. 市集互助任务大厅模态框 -->
-  <div class="overlay" id="taskOverlay">
-    <div class="sheet">
-      <div class="sheet-head">
-        <div>
-          <span class="node-pill">去中心化线下互助经济</span>
-          <h3>🤝 市集互助任务</h3>
-        </div>
-        <button type="button" data-close="taskOverlay">关闭</button>
+  <!-- 2. 市集互助任务大厅模态对话框 -->
+  <dialog class="modal-dialog" id="taskDialog" closedby="any" aria-labelledby="taskDialogTitle">
+    <div class="dialog-head">
+      <div>
+        <h1 id="taskDialogTitle">市集互助任务</h1>
+        <p class="dialog-sub">接下任务现场搭把手，即刻获得稻米回馈并点亮摊际互助脉络</p>
       </div>
-
-      <div class="task-banner">
-        <span>点击「接受任务」搭把手，即刻获得稻米回馈并点亮互助脉络！</span>
-        <button type="button" class="primary" id="toggleNewTaskFormBtn">+ 发布摊位任务</button>
-      </div>
-
-      <!-- 发布新任务折叠表单 -->
-      <div id="newTaskFormBox" class="wallet-config-box" style="display:none;">
-        <div class="form-row-2">
-          <div class="form-group">
-            <label>发起摊位</label>
-            <select id="taskStallSelect"></select>
-          </div>
-          <div class="form-group">
-            <label>任务答谢稻米（粒）</label>
-            <input type="number" id="taskRewardInput" min="1" max="15" value="4" />
-          </div>
-        </div>
-        <div class="form-group">
-          <label>需要大家搭把手的事（发布后主界面将弹出 3 秒广播提示）</label>
-          <input id="taskTitleInput" placeholder="例如：帮忙看摊 10 分钟，我去接桶苍山泉水煮茶" />
-        </div>
-        <div class="form-group">
-          <label>线下人情回馈（选填）</label>
-          <input id="taskPerkInput" placeholder="例如：回来请喝一杯热烤茶 / 赠手作小书签" />
-        </div>
-        <div class="actions-row">
-          <button type="button" class="gold" id="submitNewTaskBtn">📢 立即发布任务（触发主界面广播）</button>
-        </div>
-      </div>
-
-      <div class="task-list" id="taskListContainer"></div>
+      <button type="button" class="icon-close-btn" data-close="taskDialog" aria-label="关闭互助任务窗口" autofocus>
+        <svg class="ico" aria-hidden="true"><use href="#ico-close"></use></svg>
+      </button>
     </div>
-  </div>
 
-  <!-- 3. 点击「+ 摊主入驻」弹出的扫码入驻二维码窗口 -->
-  <div class="overlay" id="qrStandeeOverlay">
-    <div class="sheet" style="max-width:450px;">
-      <div class="sheet-head">
-        <div>
-          <span class="node-pill">扫码即出摊 · 实时同步大屏活地图</span>
-          <h3>🏮 摊主扫码极速入驻</h3>
+    <div class="task-toolbar-row">
+      <span class="meta">新发布的任务将在主地图顶部弹出 3 秒广播提示</span>
+      <button type="button" class="primary" id="toggleNewTaskFormBtn">
+        <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-plus"></use></svg>
+        <span>发布摊位任务</span>
+      </button>
+    </div>
+
+    <div id="newTaskFormBox" class="tinted-panel dialog-form-container" hidden>
+      <div class="form-row-2">
+        <div class="form-group">
+          <label for="taskStallSelect">发起摊位</label>
+          <select id="taskStallSelect"></select>
         </div>
-        <button type="button" data-close="qrStandeeOverlay">关闭</button>
+        <div class="form-group">
+          <label for="taskRewardInput">任务答谢稻米（粒）</label>
+          <input type="number" id="taskRewardInput" min="1" max="15" value="4" />
+        </div>
       </div>
-      <div class="qr-standee">
-        <div style="font-family:var(--serif);font-size:18px;font-weight:700;color:var(--moss-dark);margin-bottom:10px;">
-          手机扫码填写摊位信息 · 10 秒点亮风物灯笼
-        </div>
-        <canvas id="onboardQrCanvas" width="240" height="240"></canvas>
-        <div class="meta" style="margin-top:10px;">摊主在手机端填表提交后，主地图将自动亮起新摊位灯笼</div>
-        <div class="url-chip" id="onboardDirectUrl"></div>
+      <div class="form-group">
+        <label for="taskTitleInput">需要大家搭把手的事</label>
+        <input id="taskTitleInput" placeholder="例如：帮忙看摊 10 分钟，我去接桶苍山泉水煮茶" />
+      </div>
+      <div class="form-group">
+        <label for="taskPerkInput">线下人情回馈（选填）</label>
+        <input id="taskPerkInput" placeholder="例如：回来请喝一杯热烤茶 / 赠手作小书签" />
       </div>
       <div class="actions-row">
-        <button type="button" class="gold" id="downloadStandeeBtn">⬇ 保存入驻二维码立牌</button>
-      </div>
-      <div style="text-align:center;margin-top:10px;">
-        <button type="button" class="text-link-btn" id="jumpToOnboardBtn">当前在电脑演示？点此直接打开入驻表单 →</button>
+        <button type="button" class="gold" id="submitNewTaskBtn">
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-megaphone"></use></svg>
+          <span>立即发布任务并广播</span>
+        </button>
       </div>
     </div>
-  </div>
+
+    <div class="divided-list" id="taskListContainer"></div>
+  </dialog>
+
+  <!-- 3. 点击「摊主入驻」弹出的扫码入驻二维码对话框 -->
+  <dialog class="modal-dialog modal-narrow" id="qrStandeeDialog" closedby="any" aria-labelledby="qrDialogTitle">
+    <div class="dialog-head">
+      <div>
+        <h1 id="qrDialogTitle">摊主扫码极速入驻</h1>
+        <p class="dialog-sub" id="qrBoothHint">手机扫码填写摊位信息，提交后大屏活地图自动亮起风灯</p>
+      </div>
+      <button type="button" class="icon-close-btn" data-close="qrStandeeDialog" aria-label="关闭入驻二维码窗口" autofocus>
+        <svg class="ico" aria-hidden="true"><use href="#ico-close"></use></svg>
+      </button>
+    </div>
+
+    <div class="qr-standee">
+      <canvas id="onboardQrCanvas" width="240" height="240"></canvas>
+      <div class="url-chip" id="onboardDirectUrl"></div>
+    </div>
+
+    <div class="actions-row">
+      <button type="button" class="gold" id="downloadStandeeBtn">
+        <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-download"></use></svg>
+        <span>保存入驻二维码立牌</span>
+      </button>
+    </div>
+    <div class="dialog-foot-link">
+      <button type="button" class="text-link-btn" id="jumpToOnboardBtn">当前在电脑演示？直接打开入驻表单 →</button>
+    </div>
+  </dialog>
 
   <!-- 4. 摊主入驻 + 直连个人钱包配置 + 纯本地宣纸风物海报 -->
-  <div class="overlay" id="onboardOverlay">
-    <div class="sheet">
-      <div class="sheet-head">
-        <div>
-          <span class="node-pill" id="onboardModePill">供给端 · 10秒极速出摊</span>
-          <h3>🏮 摊主入驻 & 生成《乡集志》风物海报</h3>
+  <dialog class="modal-dialog" id="onboardDialog" closedby="any" aria-labelledby="onboardDialogTitle">
+    <div class="dialog-head">
+      <div>
+        <h1 id="onboardDialogTitle">摊主入驻与《乡集》风物海报</h1>
+        <p class="dialog-sub" id="onboardSubHint">填写摊位风物与来源公社，10 秒上架集市展位并生成专属宣纸海报</p>
+      </div>
+      <button type="button" data-close="onboardDialog">返回地图</button>
+    </div>
+
+    <div class="dialog-form-container">
+      <div class="form-row-2">
+        <div class="form-group">
+          <label for="fName">摊位名称 *</label>
+          <input id="fName" placeholder="例如：喜洲古法红糖小铺" autofocus />
         </div>
-        <button type="button" data-close="onboardOverlay">返回地图</button>
+        <div class="form-group">
+          <label for="fBoothId">选定展位号（自动分配空闲展位）</label>
+          <select id="fBoothId"></select>
+        </div>
       </div>
 
-      <div style="margin-top:14px;">
-        <div class="form-row-2">
-          <div class="form-group">
-            <label>摊位名称 *</label>
-            <input id="fName" placeholder="例如：喜洲古法红糖小铺" />
-          </div>
-          <div class="form-group">
-            <label>选定展位号（自动分配空闲展位）</label>
-            <select id="fBoothId"></select>
-          </div>
-        </div>
-
-        <div class="form-row-2">
-          <div class="form-group">
-            <label>所属乡建节点 / 来源合作社 *</label>
-            <input id="fNode" placeholder="例如：大理·喜洲生态互助社" />
-          </div>
-          <div class="form-group">
-            <label>摊主称呼 & 跨越距离（km）</label>
-            <div style="display:grid;grid-template-columns:1fr 92px;gap:6px;">
-              <input id="fOwner" placeholder="称呼：如阿鹏" />
-              <input type="number" id="fDistanceKm" value="35" min="1" max="3500" title="跨越公里数" />
-            </div>
-          </div>
-        </div>
-
+      <div class="form-row-2">
         <div class="form-group">
-          <label>风物品类</label>
-          <select id="fCat">
-            <option value="生态农产">🌾 生态农产</option>
-            <option value="美食饮品">🍵 美食饮品</option>
-            <option value="手作器物">🧵 手作器物</option>
-          </select>
+          <label for="fNode">所属乡建节点 / 来源合作社 *</label>
+          <input id="fNode" placeholder="例如：大理·喜洲生态互助社" />
         </div>
-
         <div class="form-group">
-          <label>主打风物与乡土故事 *</label>
-          <textarea id="fStory" rows="3" placeholder="例如：自家生态甘蔗古法熬制的老红糖，无添加，欢迎来摊位尝一块热姜糖水。"></textarea>
-        </div>
-
-        <div class="wallet-config-box">
-          <label style="font-weight:600;font-size:13.5px;color:var(--moss-dark);display:block;margin-bottom:4px;">
-            🔑 直连摊主本人钱包：xjdao.net 个人收款密钥（选填，强烈推荐）
-          </label>
-          <input type="password" id="fPaymentKey" placeholder="粘贴你在 xjdao.net 积分支付应用生成的密钥（仅安全存服务端）" />
-          <div class="form-hint">
-            配置指引：登录测试站 <code>https://xjdao.net</code> →「我的 → 积分支付应用」，返回地址统一填 <code id="returnUrlHint">/rice/return</code>。填好后顾客送的每一粒稻米都 <strong>100% 直达你个人钱包</strong>，不经过平台总账户！
+          <label for="fOwner">摊主称呼 & 跨越距离（km）</label>
+          <div class="owner-dist-grid">
+            <input id="fOwner" placeholder="称呼：如阿鹏" />
+            <input type="number" id="fDistanceKm" value="35" min="1" max="3500" aria-label="跨越公里数" title="跨越公里数" />
           </div>
         </div>
+      </div>
 
-        <div class="form-group">
-          <label>🤝 顺手发布第一条摊位互助任务（选填，提交后大屏将弹出 3 秒任务广播）</label>
-          <input id="fFirstTask" placeholder="例如：帮忙看摊 10 分钟去打水 · 酬 4 粒稻米" />
+      <div class="form-group">
+        <label for="fCat">风物品类</label>
+        <select id="fCat">
+          <option value="生态农产">生态农产</option>
+          <option value="美食饮品">美食饮品</option>
+          <option value="手作器物">手作器物</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="fStory">主打风物与乡土故事 *</label>
+        <textarea id="fStory" rows="3" placeholder="例如：自家生态甘蔗古法熬制的老红糖，无添加，欢迎来摊位尝一块热姜糖水。"></textarea>
+      </div>
+
+      <div class="tinted-panel">
+        <label class="panel-label" for="fPaymentKey">
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-key"></use></svg>
+          <span>直连摊主本人钱包：xjdao.net 个人收款密钥（选填，推荐）</span>
+        </label>
+        <input type="password" id="fPaymentKey" placeholder="粘贴你在 xjdao.net 积分支付应用生成的密钥（仅安全存服务端）" />
+        <div class="form-hint">
+          配置指引：登录测试站 <code>https://xjdao.net</code> →「我的 → 积分支付应用」，返回地址填 <code id="returnUrlHint">/rice/return</code>。填好后顾客送的每一粒稻米都 <strong>100% 直达你个人钱包</strong>，不经过平台总账户。
         </div>
+      </div>
 
+      <div class="form-group">
+        <label for="fFirstTask">顺手发布第一条摊位互助任务（选填，提交后大屏弹出 3 秒广播）</label>
+        <input id="fFirstTask" placeholder="例如：帮忙看摊 10 分钟去打水 · 酬 4 粒稻米" />
+      </div>
+
+      <div class="actions-row">
+        <button type="button" class="primary" id="submitStallBtn">
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-lantern"></use></svg>
+          <span>一键上架活地图并生成风物海报</span>
+        </button>
+      </div>
+
+      <div class="poster-preview" id="posterBox" hidden>
+        <canvas id="posterCanvas" width="720" height="1000"></canvas>
         <div class="actions-row">
-          <button type="button" class="primary" id="submitStallBtn">✨ 一键上架活地图并生成风物海报</button>
-        </div>
-
-        <div class="poster-preview" id="posterBox" style="display:none;">
-          <canvas id="posterCanvas" width="720" height="1000"></canvas>
-          <div class="actions-row">
-            <button type="button" class="gold" id="downloadPosterBtn">⬇ 下载高清 PNG 风物海报（含可扫摊位码）</button>
-          </div>
+          <button type="button" class="gold" id="downloadPosterBtn">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-download"></use></svg>
+            <span>下载高清 PNG 风物海报（含可扫摊位码）</span>
+          </button>
         </div>
       </div>
     </div>
-  </div>
+  </dialog>
 
-  <!-- 5. 纯文字「分享到乡建 DAO 社区动态」路演组件 -->
-  <div class="overlay" id="shareOverlay">
-    <div class="sheet" style="max-width:500px;">
-      <div class="sheet-head">
-        <div>
-          <span class="node-pill">连接乡建 DAO 线上广场</span>
-          <h3>📢 分享文字到社区动态</h3>
-        </div>
-        <button type="button" data-close="shareOverlay">关闭</button>
+  <!-- 5. 纯文字「分享到乡建 DAO 社区动态」对话框 -->
+  <dialog class="modal-dialog modal-medium" id="shareDialog" closedby="any" aria-labelledby="shareDialogTitle">
+    <div class="dialog-head">
+      <div>
+        <h1 id="shareDialogTitle">分享文字到社区动态</h1>
+        <p class="dialog-sub">记录你在《乡集》现场遇到的好人好物与互助故事</p>
       </div>
-      <div style="margin-top:12px;">
-        <div class="form-group">
-          <label>动态正文（纯文字，最多 300 字）</label>
-          <textarea id="shareTextInput" rows="4" maxlength="300" placeholder="写下你在赶集现场遇到的好人好物与互助故事…"></textarea>
-          <div class="form-hint" style="display:flex;justify-content:space-between;">
-            <span>目标广场：<code>xjdao.net</code> 乡建社区动态流</span>
-            <span id="shareCharCount">0 / 300</span>
-          </div>
+      <button type="button" class="icon-close-btn" data-close="shareDialog" aria-label="关闭分享窗口">
+        <svg class="ico" aria-hidden="true"><use href="#ico-close"></use></svg>
+      </button>
+    </div>
+
+    <div class="dialog-body-stack">
+      <div class="form-group">
+        <label for="shareTextInput">动态正文（纯文字，最多 300 字）</label>
+        <textarea id="shareTextInput" rows="4" maxlength="300" placeholder="写下你在赶集现场遇到的好人好物与互助故事…" autofocus></textarea>
+        <div class="form-hint hint-split">
+          <span>目标广场：<code>xjdao.net</code> 乡建社区动态流</span>
+          <span class="tabular" id="shareCharCount">0 / 300</span>
         </div>
-        <div id="shareLinkedStallBox" class="ledger-item" style="display:none;margin-bottom:12px;"></div>
-        <div class="actions-row">
-          <button type="button" class="gold" id="confirmShareBtn">🚀 发布到乡建 DAO 社区动态</button>
-        </div>
+      </div>
+      <div id="shareLinkedStallBox" class="linked-stall-line" hidden></div>
+      <div class="actions-row">
+        <button type="button" class="gold" id="confirmShareBtn">
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-send"></use></svg>
+          <span>发布到乡建 DAO 社区动态</span>
+        </button>
       </div>
     </div>
-  </div>
+  </dialog>
 
-  <!-- 6. 演示身份切换小弹窗 -->
-  <div class="overlay" id="roleOverlay">
-    <div class="sheet" style="max-width:420px;">
-      <div class="sheet-head">
-        <div>
-          <span class="node-pill">路演快速体验身份</span>
-          <h3>👤 切换当前赶集角色</h3>
-        </div>
-        <button type="button" data-close="roleOverlay">关闭</button>
+  <!-- 6. 演示身份切换对话框 -->
+  <dialog class="modal-dialog modal-narrow" id="roleDialog" closedby="any" aria-labelledby="roleDialogTitle">
+    <div class="dialog-head">
+      <div>
+        <h1 id="roleDialogTitle">切换当前赶集角色</h1>
+        <p class="dialog-sub">选择预设赶集伙伴身份或输入自定义称呼</p>
       </div>
-      <div class="task-list" id="personaList" style="margin-top:12px;"></div>
-      <div class="form-group" style="margin-top:14px;">
-        <label>或自定义你的赶集称呼</label>
-        <div style="display:flex;gap:8px;">
-          <input id="customRoleInput" placeholder="输入昵称，例如：大理游民·阿灿" />
-          <button type="button" class="primary" id="saveCustomRoleBtn">切换</button>
-        </div>
+      <button type="button" class="icon-close-btn" data-close="roleDialog" aria-label="关闭身份切换窗口" autofocus>
+        <svg class="ico" aria-hidden="true"><use href="#ico-close"></use></svg>
+      </button>
+    </div>
+
+    <div class="divided-list" id="personaList"></div>
+    <div class="form-group role-custom-group">
+      <label for="customRoleInput">自定义赶集称呼</label>
+      <div class="inline-input-row">
+        <input id="customRoleInput" placeholder="例如：大理游民·阿灿" />
+        <button type="button" class="primary" id="saveCustomRoleBtn">切换</button>
       </div>
     </div>
-  </div>
+  </dialog>
 
-  <!-- 7. 缘分盲盒签文弹窗 -->
-  <div class="overlay" id="fortuneOverlay">
-    <div class="sheet" style="max-width:420px;">
-      <div class="fortune-card" id="fortuneCardBox"></div>
-    </div>
-  </div>
+  <!-- 7. 缘分盲盒签文对话框 -->
+  <dialog class="modal-dialog modal-narrow" id="fortuneDialog" closedby="any" aria-labelledby="fortuneDialogTitle">
+    <div class="fortune-sheet" id="fortuneCardBox"></div>
+  </dialog>
 
   <script type="module" src="/js/app.js"></script>
 </body>

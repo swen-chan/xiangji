@@ -1,18 +1,56 @@
-import { getOrder, triggerHardwarePulse } from "./_store.js";
+import {
+  ensureHydrated,
+  findRawStall,
+  getOrder,
+  lightStallRecord,
+  persistStore,
+  unsealOrderContext,
+} from "./_store.js";
+
+function readCookie(req, name) {
+  const header = req.headers?.cookie || "";
+  const match = header
+    .split(";")
+    .map((s) => s.trim())
+    .find((s) => s.startsWith(name + "="));
+  return match ? match.slice(name.length + 1) : "";
+}
 
 export default async function handler(req, res) {
   const riceOrderId = req.query?.rice_order_id;
   if (!riceOrderId) {
-    res.writeHead(302, { Location: "/?rice_status=missing_order_id" });
+    res.writeHead(303, { Location: "/?rice_status=missing_order_id", "Cache-Control": "no-store" });
     return res.end();
   }
 
+  await ensureHydrated();
+
   const apiBase = (process.env.RICE_API_BASE_URL || "https://xjdao.net").replace(/\/$/, "");
-  const paymentKey = process.env.RICE_PAYMENT_KEY;
-  const expectedPointId = process.env.RICE_POINT_ID;
+  const expectedPayee = process.env.RICE_PAYEE_ACCOUNT_ID || "";
+
+  // 1. 查找本地订单或解密回跳上下文（防冷启动）
+  const cached = getOrder(String(riceOrderId));
+  const cookieCtx = unsealOrderContext(readCookie(req, "xjz_order_ctx"));
+  const matchedCtx =
+    cached || (cookieCtx?.ricePaymentId === String(riceOrderId) ? cookieCtx : null);
+
+  let stallId = matchedCtx?.stallId || "";
+  const stall = stallId ? findRawStall(stallId) : null;
+  const paymentKey = (
+    matchedCtx?.paymentKey ||
+    stall?._paymentKey ||
+    process.env.RICE_PAYMENT_KEY ||
+    ""
+  ).trim();
+  const expectedPointId = (
+    matchedCtx?.pointId ||
+    stall?._pointId ||
+    process.env.RICE_POINT_ID ||
+    ""
+  ).trim();
 
   if (!paymentKey) {
-    res.writeHead(302, { Location: "/?rice_status=not_configured" });
+    res.writeHead(303, { Location: "/?rice_status=not_configured", "Cache-Control": "no-store" });
     return res.end();
   }
 
@@ -23,6 +61,8 @@ export default async function handler(req, res) {
         headers: {
           Authorization: `Bearer ${paymentKey}`,
         },
+        redirect: "error",
+        signal: AbortSignal.timeout(10000),
       }
     );
 
@@ -30,36 +70,54 @@ export default async function handler(req, res) {
     const payment = payload?.data;
 
     if (!upstream.ok || !payment) {
-      res.writeHead(302, { Location: "/?rice_status=query_failed" });
+      res.writeHead(303, { Location: "/?rice_status=query_failed", "Cache-Control": "no-store" });
       return res.end();
     }
 
-    const pointOk = !expectedPointId || payment.point_id === expectedPointId;
-    const succeeded = payment.status === "succeeded" && pointOk;
-
-    // 从 external_order_id 解析 stallId（格式：xjz-<stallId>-<ts>-<rand>）
-    const cached = getOrder(String(riceOrderId));
-    let stallId = cached?.stallId || "";
     if (!stallId && typeof payment.external_order_id === "string") {
       const match = payment.external_order_id.match(/^xjz-(.+)-\d{13}-[a-z0-9]+$/);
       if (match) stallId = match[1];
     }
 
-    if (succeeded && stallId) {
-      triggerHardwarePulse(stallId);
+    // 严格按官方 point-payments.md 第 4 节核验字段与 transaction_id
+    const idOk = payment.id === String(riceOrderId);
+    const attemptOk =
+      !matchedCtx?.externalOrderId || payment.external_order_id === matchedCtx.externalOrderId;
+    const amountOk = !matchedCtx?.amount || payment.amount === matchedCtx.amount;
+    const pointOk = !expectedPointId || payment.point_id === expectedPointId;
+    const payeeOk =
+      !expectedPayee || !payment.payee_account_id || payment.payee_account_id === expectedPayee;
+    const txOk = typeof payment.transaction_id === "string" && payment.transaction_id.length > 0;
+
+    const verified =
+      idOk && attemptOk && amountOk && pointOk && payeeOk && payment.status === "succeeded" && txOk;
+
+    if (verified && stallId) {
+      lightStallRecord(
+        stallId,
+        Number(payment.amount) || 1,
+        matchedCtx?.actor || "xjdao 赶集伙伴",
+        payment.transaction_id
+      );
+      await persistStore();
     }
 
     const params = new URLSearchParams({
-      rice_status: succeeded ? "succeeded" : payment.status || "pending",
+      rice_status: verified ? "succeeded" : payment.status || "pending",
       rice_order_id: String(riceOrderId),
       lit_stall: stallId,
       amount: String(payment.amount || "1"),
+      wallet_mode: matchedCtx?.walletMode || (stall?._paymentKey ? "vendor_direct" : "env_fallback"),
     });
+    if (payment.transaction_id) {
+      params.set("tx_id", String(payment.transaction_id));
+    }
 
-    res.writeHead(302, { Location: `/?${params.toString()}` });
+    res.setHeader("Set-Cookie", "xjz_order_ctx=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax");
+    res.writeHead(303, { Location: `/?${params.toString()}`, "Cache-Control": "no-store" });
     return res.end();
-  } catch (err) {
-    res.writeHead(302, { Location: "/?rice_status=error" });
+  } catch {
+    res.writeHead(303, { Location: "/?rice_status=error", "Cache-Control": "no-store" });
     return res.end();
   }
 }

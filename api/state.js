@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   acceptTask,
   addCommunityPost,
@@ -5,10 +6,13 @@ import {
   addTask,
   bindStallWallet,
   ensureHydrated,
+  findRawStall,
   getPublicState,
   lightStallRecord,
   persistStore,
+  readCookie,
   sanitizeStall,
+  unsealOrderContext,
 } from "./_store.js";
 
 export default async function handler(req, res) {
@@ -122,6 +126,78 @@ export default async function handler(req, res) {
       if ([...text].length > 300) {
         return res.status(422).json({ error: "动态文字最多 300 字" });
       }
+
+      const sess = unsealOrderContext(readCookie(req, "xiangji_session"));
+      const scopes = String(sess?.scope || "").split(/\s+/);
+      const canPublishLive =
+        Boolean(sess?.accessToken) &&
+        Date.now() < Number(sess?.tokenExp || 0) &&
+        scopes.includes("posts:write");
+
+      if (canPublishLive) {
+        const apiOrigin = (
+          process.env.XJDAO_API_ORIGIN ||
+          process.env.RICE_API_BASE_URL ||
+          "https://xjdao.net"
+        ).replace(/\/$/, "");
+        const publicOrigin = (
+          process.env.PUBLIC_SITE_URL || "https://xiangjizhi.vercel.app"
+        ).replace(/\/$/, "");
+
+        const rawKey = String(body.idempotencyKey || "").trim();
+        const idempotencyKey = /^[A-Za-z0-9._:-]{1,128}$/.test(rawKey) ? rawKey : randomUUID();
+
+        const stall = body.stallId ? findRawStall(String(body.stallId)) : null;
+        const postBody = { text };
+        if (stall && publicOrigin.startsWith("https://")) {
+          postBody.article = {
+            url: `${publicOrigin}/?stall=${encodeURIComponent(stall.id)}`,
+            title: `乡集摊位 · ${stall.name}`.slice(0, 200),
+            description: `${stall.node} · ${stall.story.slice(0, 120)}`,
+          };
+        }
+
+        const upstream = await fetch(`${apiOrigin}/v1/posts`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${sess.accessToken}`,
+            "Idempotency-Key": idempotencyKey,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(postBody),
+          redirect: "error",
+          signal: AbortSignal.timeout(10000),
+        });
+
+        const payload = await upstream.json().catch(() => ({}));
+        if (upstream.status === 401 || upstream.status === 403) {
+          return res.status(401).json({
+            error: "登录授权已过期或缺少发帖权限，请重新登录乡建 DAO",
+            needsReauth: true,
+          });
+        }
+        if (!upstream.ok) {
+          return res.status(upstream.status || 502).json({
+            error: payload?.message || payload?.error || "发布到乡建 DAO 失败，请稍后重试",
+          });
+        }
+
+        const handleLabel = sess.handle ? `@${String(sess.handle).replace(/^@/, "")}` : body.author;
+        const post = addCommunityPost({
+          ...body,
+          author: handleLabel,
+          text,
+        });
+        await persistStore();
+        return res.status(201).json({
+          ok: true,
+          mode: "live",
+          post,
+          postUrl: payload?.post_url || "",
+          state: getPublicState(),
+        });
+      }
+
       const post = addCommunityPost(body);
       await persistStore();
       return res.status(201).json({

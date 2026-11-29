@@ -86,11 +86,9 @@ body {
 }
 
 .tabular,
-.rice-bag,
+.rice-bag-pill,
 .count-badge,
-.decay-val,
-.heat-flame::after,
-.empty-booth-code {
+.heat-flame::after {
   font-variant-numeric: tabular-nums;
 }
 
@@ -199,19 +197,6 @@ header.top-header {
   object-fit: cover;
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
-}
-
-.brand-seal {
-  writing-mode: vertical-rl;
-  background: var(--seal);
-  color: #fff9f4;
-  font-family: var(--serif);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 2px;
-  padding: 6px 4px;
-  border-radius: 4px;
-  user-select: none;
 }
 
 .brand-title-wrap h1 {
@@ -338,32 +323,49 @@ button.soft-gold:hover {
   border-color: #d2b37c;
 }
 
-.user-wallet-pill {
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  padding: 5px 10px 5px 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-}
-
-.user-wallet-pill .rice-bag {
+.rice-bag-pill {
   background: var(--amber-soft);
   color: var(--amber-ink);
-  padding: 2px 9px;
+  border: 1px solid #dfc596;
+  padding: 6px 11px;
   border-radius: 999px;
+  font-size: 13px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.25s ease;
 }
 
-.user-wallet-pill .rice-bag.bump {
-  transform: scale(1.22);
+.rice-bag-pill.bump {
+  transform: scale(1.16);
   background: #f9dfa4;
+}
+
+.auth-btn {
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-size: 13px;
+  color: var(--moss-dark);
+  border-color: var(--line-strong);
+}
+
+.user-session-pill {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  padding: 4px 8px 4px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--moss-dark);
+}
+
+.user-session-pill .text-link-btn {
+  padding: 2px 5px;
+  font-size: 12px;
 }
 
 .count-badge {
@@ -376,10 +378,10 @@ button.soft-gold:hover {
   line-height: 1.4;
 }
 
-/* 筛选与双尺度工具栏 */
+/* 品类筛选栏 */
 .toolbar {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-start;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
@@ -409,74 +411,6 @@ button.soft-gold:hover {
   background: var(--moss-dark);
   color: #fffdf9;
   border-color: var(--moss-dark);
-}
-
-.map-controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.seg-switch {
-  display: inline-flex;
-  background: var(--paper-deep);
-  padding: 3px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-}
-
-.seg-btn {
-  border: none;
-  background: transparent;
-  padding: 5px 11px;
-  border-radius: 999px;
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
-.seg-btn:hover {
-  background: transparent;
-  color: var(--ink);
-}
-
-.seg-btn.active {
-  background: var(--surface);
-  color: var(--moss-dark);
-  font-weight: 600;
-  box-shadow: 0 1px 3px rgba(24, 38, 29, 0.08);
-}
-
-.flow-toggle.active {
-  background: var(--amber-soft);
-  border-color: #dcc08c;
-  color: var(--amber-ink);
-}
-
-.decay-box {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  background: var(--surface);
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  font-size: 12px;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.decay-box input[type="range"] {
-  width: 92px;
-  accent-color: var(--amber);
-  cursor: pointer;
-}
-
-.decay-val {
-  font-weight: 700;
-  color: var(--moss-dark);
-  min-width: 52px;
-  text-align: right;
 }
 
 /* 活舆图主舞台：单一层级（仅细线框定，圆角严格控制在 16px） */
@@ -894,137 +828,6 @@ button.soft-gold:hover {
 
 .map-float button {
   box-shadow: var(--shadow-float);
-}
-
-/* 地图下方刊物式「市集互助流转志」（无嵌套卡片，采用 Container Queries 自适应分栏细线） */
-.ledger-section {
-  margin-top: 22px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-  container-type: inline-size;
-}
-
-.ledger-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-
-.ledger-head h2 {
-  margin: 0;
-  font-family: var(--serif);
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--moss-dark);
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.ledger-list {
-  display: grid;
-  grid-template-columns: 1fr;
-  border-top: 1px solid var(--line);
-}
-
-.ledger-entry {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line);
-  font-size: 13px;
-}
-
-.ledger-entry-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-  font-weight: 600;
-  color: var(--moss-dark);
-  margin-bottom: 3px;
-}
-
-.ledger-rice {
-  color: var(--amber-ink);
-  font-weight: 700;
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-
-.ledger-entry-sub {
-  color: var(--muted);
-  font-size: 12.5px;
-}
-
-@media (min-width: 720px) {
-  .ledger-list {
-    grid-template-columns: repeat(4, 1fr);
-    border-bottom: 1px solid var(--line);
-  }
-  .ledger-entry {
-    border-bottom: none;
-    padding: 12px 14px;
-  }
-  .ledger-entry + .ledger-entry {
-    border-left: 1px solid var(--line);
-  }
-}
-
-@supports (container-type: inline-size) {
-  @media (min-width: 720px) {
-    .ledger-list {
-      grid-template-columns: 1fr;
-      border-bottom: none;
-    }
-    .ledger-entry {
-      border-bottom: 1px solid var(--line);
-      padding: 10px 0;
-    }
-    .ledger-entry + .ledger-entry {
-      border-left: none;
-    }
-  }
-
-  @container (min-width: 520px) {
-    .ledger-list {
-      grid-template-columns: repeat(2, 1fr);
-    }
-    .ledger-entry {
-      padding: 11px 14px 11px 0;
-    }
-    .ledger-entry:nth-child(even) {
-      padding-left: 14px;
-      padding-right: 0;
-      border-left: 1px solid var(--line);
-    }
-  }
-
-  @container (min-width: 840px) {
-    .ledger-list {
-      grid-template-columns: repeat(4, 1fr);
-      border-bottom: 1px solid var(--line);
-    }
-    .ledger-entry,
-    .ledger-entry:nth-child(even) {
-      border-bottom: none;
-      border-left: none;
-      padding: 12px 14px;
-    }
-    .ledger-entry:first-child {
-      padding-left: 0;
-    }
-    .ledger-entry:last-child {
-      padding-right: 0;
-    }
-    .ledger-entry + .ledger-entry {
-      border-left: 1px solid var(--line);
-    }
-  }
 }
 
 .meta {
@@ -1588,12 +1391,6 @@ code {
   background: var(--paper-deep);
   font-size: 12.5px;
   margin-bottom: 12px;
-}
-
-.role-custom-group {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
 }
 
 .actions-row {

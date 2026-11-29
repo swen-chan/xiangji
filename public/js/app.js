@@ -2,13 +2,6 @@ import { CangErMapRenderer, DEFAULT_BOOTH_SLOTS } from "./map-renderer.js";
 import { drawQRToCanvas } from "./qrcode-mini.js";
 import { ico, resolveStallIconName } from "./icons.js";
 
-const PERSONAS = [
-  { name: "赶集青年·小周", tag: "大理数字游民" },
-  { name: "返乡农人·阿禾", tag: "蒲韩公社社员" },
-  { name: "茶山行者·岩温", tag: "景迈山护林人" },
-  { name: "黑客松评委·体验官", tag: "乡建共创观察员" },
-];
-
 const FORTUNE_QUOTES = [
   "今日宜慢行苍洱间，饮一盏山野热茶，听一段千里之外的返乡故事。",
   "一粒稻米虽微，足以温热一盏守望乡土的风灯。",
@@ -25,26 +18,30 @@ const state = {
   favorites: new Set(
     JSON.parse(localStorage.getItem("xiangji_favs") || localStorage.getItem("xjz_favs") || "[]")
   ),
-  userName:
-    localStorage.getItem("xiangji_user_name") ||
-    localStorage.getItem("xjz_user_name") ||
-    PERSONAS[0].name,
   riceBag: Number(
     localStorage.getItem("xiangji_rice_bag") || localStorage.getItem("xjz_rice_bag") || "6"
   ),
   activeCat: "全部",
-  viewMode: "local",
-  showFlows: true,
-  simDays: 0,
   selectedStallId: null,
   sharingStallId: null,
+  pendingShareKey: "",
+  pendingShareText: "",
   preferredBoothId: "",
-  riceConfig: { configured: false, apiBaseUrl: "https://xjdao.net" },
+  riceConfig: { configured: false, oauthConfigured: false, apiBaseUrl: "https://xjdao.net" },
+  auth: { oauthConfigured: false, loggedIn: false, user: null },
   seenBroadcastIds: new Set(),
   broadcastQueue: [],
   broadcastShowing: false,
   clockOffsetMs: 0,
 };
+
+function getActorName() {
+  if (state.auth?.loggedIn && state.auth.user?.handle) {
+    const h = String(state.auth.user.handle).trim();
+    return h.startsWith("@") ? h : `@${h}`;
+  }
+  return "赶集伙伴";
+}
 
 let mapRenderer = null;
 const LAMP_DURATION_MS = 8000;
@@ -158,7 +155,6 @@ function getPublicOrigin() {
 
 function saveUserLocal() {
   localStorage.setItem("xiangji_favs", JSON.stringify([...state.favorites]));
-  localStorage.setItem("xiangji_user_name", state.userName);
   localStorage.setItem("xiangji_rice_bag", String(state.riceBag));
 }
 
@@ -214,15 +210,40 @@ async function closeDialog(idOrEl) {
   }
 }
 
-// 热度时间衰减：每过 5 天显著衰减，唯有持续互动才常明
+// 热度随摊位距今未互动天数平滑衰减
 export function calcEffectiveHeat(stall) {
-  const totalDays = (Number(stall.daysAgo) || 0) + state.simDays;
+  const totalDays = Number(stall.daysAgo) || 0;
   const factor = Math.pow(0.56, totalDays / 5);
   return Math.max(0.6, +(Number(stall.heat || 8) * factor).toFixed(1));
 }
 
+function renderAuthHeader() {
+  const loginBtn = document.getElementById("authLoginBtn");
+  const sessionBox = document.getElementById("userSessionBox");
+  const handleEl = document.getElementById("userHandleLabel");
+  const shareHint = document.getElementById("sharePublishModeHint");
+
+  if (state.auth?.loggedIn && state.auth.user) {
+    const raw = String(state.auth.user.handle || state.auth.user.sub || "已登录");
+    const label = raw.startsWith("@") ? raw : `@${raw}`;
+    if (handleEl) handleEl.textContent = label;
+    if (loginBtn) loginBtn.hidden = true;
+    if (sessionBox) sessionBox.hidden = false;
+    if (shareHint) {
+      shareHint.innerHTML = state.auth.user.canPost
+        ? `已授权 <code>${escapeHtml(label)}</code> · 提交后直接发布到 <code>xjdao.net</code> 广场`
+        : `已登录 <code>${escapeHtml(label)}</code>（缺少发帖权限，请退出后重新授权）`;
+    }
+  } else {
+    if (loginBtn) loginBtn.hidden = false;
+    if (sessionBox) sessionBox.hidden = true;
+    if (shareHint) {
+      shareHint.innerHTML = `目标广场：<code>xjdao.net</code> 乡建社区动态流（登录后直接公开发布）`;
+    }
+  }
+}
+
 function updateHeaderWallet(bump = false) {
-  document.getElementById("userNameLabel").textContent = state.userName;
   const countEl = document.getElementById("riceBagCount");
   if (countEl) countEl.textContent = `${state.riceBag} 稻米`;
   const bag = document.getElementById("riceBagBadge");
@@ -300,30 +321,9 @@ function renderAll() {
     flows: state.flows,
     pulses: syncedPulses,
     selectedId: state.selectedStallId,
-    simDays: state.simDays,
-    mode: state.viewMode,
-    showFlows: state.showFlows,
   });
 
   renderFieldLamps();
-
-  // 渲染底部刊物式「市集互助流转志」（细线分栏，无嵌套卡片）
-  const ledgerEl = document.getElementById("ledgerList");
-  ledgerEl.innerHTML = state.flows
-    .slice(0, 4)
-    .map(
-      (f) => `
-      <div class="ledger-entry">
-        <div class="ledger-entry-top">
-          <span>${escapeHtml(f.actor)}</span>
-          <span class="ledger-rice">+${Number(f.rice) || 1} 稻米</span>
-        </div>
-        <div class="ledger-entry-sub">${escapeHtml(f.summary)}</div>
-      </div>
-    `
-    )
-    .join("");
-
   renderHardwareMonitor();
 }
 
@@ -510,7 +510,7 @@ async function lightStallWithRice(stallId) {
       action: "demo_light_stall",
       stallId,
       amount: 1,
-      userName: state.userName,
+      userName: getActorName(),
     });
     if (data?.ok) {
       const hadRice = state.riceBag > 0;
@@ -540,7 +540,7 @@ async function lightStallWithRice(stallId) {
       body: JSON.stringify({
         stallId,
         amount: "1",
-        userName: state.userName,
+        userName: getActorName(),
       }),
     });
     const data = await resp.json();
@@ -612,7 +612,7 @@ async function handleAcceptTask(taskId, fromDetail = false) {
   const res = await postStateAction({
     action: "accept_task",
     taskId,
-    userName: state.userName,
+    userName: getActorName(),
   });
   if (!res?.ok) return;
   if (res.alreadyAccepted) {
@@ -825,7 +825,7 @@ async function exitOnboardModal() {
 async function handleSubmitStall() {
   const name = document.getElementById("fName").value.trim();
   const boothId = document.getElementById("fBoothId").value.trim();
-  const ownerName = document.getElementById("fOwner").value.trim() || state.userName;
+  const ownerName = document.getElementById("fOwner").value.trim() || getActorName();
   const node = document.getElementById("fNode").value.trim() || "大理·苍洱乡建节点";
   const distanceKm = Number(document.getElementById("fDistanceKm").value) || 35;
   const category = document.getElementById("fCat").value;
@@ -997,6 +997,10 @@ function drawStallPoster(stall) {
 // 纯文字「分享到乡建 DAO 社区动态」弹窗
 function openShareModal(stallId = null) {
   state.sharingStallId = stallId;
+  state.pendingShareKey = "";
+  state.pendingShareText = "";
+  renderAuthHeader();
+
   const stall = stallId ? state.stalls.find((s) => s.id === stallId) : null;
   const input = document.getElementById("shareTextInput");
   const linkedBox = document.getElementById("shareLinkedStallBox");
@@ -1005,11 +1009,11 @@ function openShareModal(stallId = null) {
     input.value = `在大理《乡集》偶遇了来自「${stall.node}」的【${stall.name}】！${stall.story.slice(0, 68)} 欢迎大家用稻米点亮支持～ #乡建DAO #大理乡集`;
     linkedBox.hidden = false;
     linkedBox.innerHTML = `
-      <div class="ledger-entry-top">
+      <div style="display:flex;justify-content:space-between;gap:8px;font-weight:600;color:var(--moss-dark);margin-bottom:2px;">
         <span>关联摊位：${escapeHtml(stall.boothId || "")} ${escapeHtml(stall.name)}</span>
         <span>${escapeHtml(stall.node)}</span>
       </div>
-      <div class="ledger-entry-sub">${escapeHtml(getPublicOrigin())}/?stall=${escapeHtml(stall.id)}</div>
+      <div class="meta">${escapeHtml(getPublicOrigin())}/?stall=${escapeHtml(stall.id)}</div>
     `;
   } else {
     input.value = `正在大理逛《乡集》乡建市集！五湖四海的合作社与新农人聚在苍山洱海间，做互助任务还能领稻米点亮摊头风灯 #乡建DAO #大理乡集`;
@@ -1030,17 +1034,42 @@ async function handleConfirmShare() {
     ? state.stalls.find((s) => s.id === state.sharingStallId)
     : null;
 
+  if (!state.pendingShareKey || state.pendingShareText !== text) {
+    state.pendingShareText = text;
+    state.pendingShareKey =
+      globalThis.crypto?.randomUUID?.() ||
+      `xj-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
   const res = await postStateAction({
     action: "share_post",
-    author: state.userName,
+    author: getActorName(),
     stallId: stall?.id || null,
     stallName: stall?.name || "",
     text,
+    idempotencyKey: state.pendingShareKey,
   });
 
+  if (res?.needsReauth) {
+    state.auth.loggedIn = false;
+    state.auth.user = null;
+    renderAuthHeader();
+    return;
+  }
+
   if (res?.ok) {
+    state.pendingShareKey = "";
+    state.pendingShareText = "";
     await closeDialog("shareDialog");
-    showToast("动态文字已提交（接入 xjdao OAuth 后将同步直发社区动态流）");
+    if (res.mode === "live") {
+      showToast(
+        res.postUrl
+          ? "已公开发布到 xjdao.net 乡建广场"
+          : "动态已发布到 xjdao.net 乡建广场"
+      );
+    } else {
+      showToast("动态预览已记录（登录乡建 DAO 后将直接公开发布到广场）");
+    }
   }
 }
 
@@ -1075,46 +1104,6 @@ function handleBlindBox() {
     };
     openDialog("fortuneDialog");
   });
-}
-
-// 角色切换面板
-function openRoleModal() {
-  const container = document.getElementById("personaList");
-  container.innerHTML = PERSONAS.map(
-    (p) => `
-    <div class="list-row list-row-clickable" role="button" tabindex="0" data-persona="${escapeHtml(p.name)}">
-      <div>
-        <div style="font-weight:600;display:flex;align-items:center;gap:6px;">
-          ${ico("user", "ico-sm")}
-          <span>${escapeHtml(p.name)}</span>
-        </div>
-        <div class="meta">${escapeHtml(p.tag)}</div>
-      </div>
-      <span class="${state.userName === p.name ? "status-tag" : "meta"}">${
-        state.userName === p.name ? "当前使用" : "切换"
-      }</span>
-    </div>
-  `
-  ).join("");
-
-  container.querySelectorAll("[data-persona]").forEach((el) => {
-    const activate = async () => {
-      state.userName = el.dataset.persona;
-      saveUserLocal();
-      updateHeaderWallet(false);
-      await closeDialog("roleDialog");
-      showToast(`已切换体验身份为：${state.userName}`);
-    };
-    el.addEventListener("click", activate);
-    el.addEventListener("keydown", (ev) => {
-      if (ev.key === "Enter" || ev.key === " ") {
-        ev.preventDefault();
-        activate();
-      }
-    });
-  });
-
-  openDialog("roleDialog");
 }
 
 // 与服务端 /api/state 通信同步
@@ -1247,15 +1236,22 @@ function bindGlobalUI() {
     });
   });
 
-  document.getElementById("userRoleBtn").onclick = openRoleModal;
-  document.getElementById("saveCustomRoleBtn").onclick = async () => {
-    const v = document.getElementById("customRoleInput").value.trim();
-    if (!v) return;
-    state.userName = v.slice(0, 20);
-    saveUserLocal();
-    updateHeaderWallet(false);
-    await closeDialog("roleDialog");
-    showToast(`已切换身份为：${state.userName}`);
+  document.getElementById("authLoginBtn").onclick = () => {
+    if (!state.auth.oauthConfigured) {
+      showToast("尚未配置 xjdao OAuth 凭证（请前往 xjdao.net/developer/oauth 登记后填入 Vercel）");
+      return;
+    }
+    window.location.href = "/api/auth-login";
+  };
+
+  document.getElementById("authLogoutBtn").onclick = async () => {
+    try {
+      await fetch("/api/auth-session", { method: "POST" });
+    } catch {}
+    state.auth.loggedIn = false;
+    state.auth.user = null;
+    renderAuthHeader();
+    showToast("已退出乡建 DAO 登录");
   };
 
   document.getElementById("openTasksBtn").onclick = openTaskModal;
@@ -1342,31 +1338,6 @@ function bindGlobalUI() {
     state.activeCat = btn.dataset.cat;
     renderAll();
   });
-
-  // 双尺度视图切换（市集展位图 ↔ 乡建溯源）
-  document.getElementById("viewModeSwitch").addEventListener("click", (e) => {
-    const btn = e.target.closest(".seg-btn");
-    if (!btn) return;
-    document.querySelectorAll("#viewModeSwitch .seg-btn").forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    state.viewMode = btn.dataset.mode;
-    renderAll();
-  });
-
-  // 互助流转脉络开关
-  document.getElementById("toggleFlowsBtn").onclick = (e) => {
-    state.showFlows = !state.showFlows;
-    e.currentTarget.classList.toggle("active", state.showFlows);
-    renderAll();
-  };
-
-  // 时间余温衰减滑块
-  document.getElementById("decaySlider").addEventListener("input", (e) => {
-    state.simDays = Number(e.target.value);
-    document.getElementById("decayLabel").textContent =
-      state.simDays === 0 ? "今天" : `${state.simDays} 天后`;
-    renderAll();
-  });
 }
 
 async function init() {
@@ -1374,36 +1345,52 @@ async function init() {
     canvas: document.getElementById("mapCanvasSurface"),
     pinsContainer: document.getElementById("pinsLayer"),
     onSelectStall: (stallId) => openStallDetail(stallId),
-    onSelectEmptyBooth: (boothId) => openQrStandeeModal(boothId),
     calcHeat: calcEffectiveHeat,
   });
 
   bindGlobalUI();
   updateHeaderWallet(false);
+  renderAuthHeader();
 
-  // 1. 检测 xjdao.net 测试站环境状态
+  // 1. 并行检测 xjdao.net 测试站环境与 OAuth 登录会话状态
   try {
-    const r = await fetch("/api/config");
-    const cfg = await r.json();
-    state.riceConfig = cfg;
-    const badge = document.getElementById("envBadge");
-    const badgeText = document.getElementById("envBadgeText");
-    if (cfg.configured) {
-      badgeText.textContent = "已连 xjdao.net 测试站";
-      badge.classList.add("live");
-    } else {
-      badgeText.textContent = "测试站待配密钥 · 支持摊主独立绑码";
+    const [cfgResp, authResp] = await Promise.all([
+      fetch("/api/config"),
+      fetch("/api/auth-session", { cache: "no-store" }),
+    ]);
+    if (cfgResp.ok) {
+      const cfg = await cfgResp.json();
+      state.riceConfig = cfg;
+      const badge = document.getElementById("envBadge");
+      const badgeText = document.getElementById("envBadgeText");
+      if (cfg.configured) {
+        badgeText.textContent = "已连 xjdao.net 测试站";
+        badge.classList.add("live");
+      } else {
+        badgeText.textContent = "测试站待配密钥 · 支持摊主独立绑码";
+      }
+    }
+    if (authResp.ok) {
+      const authData = await authResp.json();
+      state.auth = {
+        oauthConfigured: Boolean(authData.oauthConfigured),
+        loggedIn: Boolean(authData.loggedIn),
+        user: authData.user || null,
+      };
+      renderAuthHeader();
     }
   } catch {}
 
   // 2. 拉取初始共享状态
   await fetchServerState(true);
 
-  // 3. 解析 URL 直达路由：扫码入驻专码 (?mode=onboard)、扫码直达摊位 (?stall=...)、稻米支付回调 (?rice_status=...)
+  // 3. 解析 URL 直达路由与回调（扫码入驻 ?mode=onboard、摊位 ?stall=...、OAuth ?auth_status=...、支付回调 ?rice_status=...）
   const qs = new URLSearchParams(window.location.search);
   const mode = qs.get("mode");
   const boothParam = qs.get("booth") || "";
   const targetStall = qs.get("stall");
+  const authStatus = qs.get("auth_status");
+  const authError = qs.get("auth_error");
   const riceStatus = qs.get("rice_status");
   const litStall = qs.get("lit_stall");
   const txId = qs.get("tx_id");
@@ -1415,7 +1402,19 @@ async function init() {
     openStallDetail(targetStall);
   }
 
-  if (riceStatus === "succeeded" && litStall) {
+  if (authStatus === "ok") {
+    showToast(`已登录乡建 DAO（${getActorName()}）`);
+    window.history.replaceState({}, "", "/");
+  } else if (authError) {
+    const errMsgMap = {
+      not_configured: "尚未配置 xjdao OAuth 凭证（请先到 xjdao.net/developer/oauth 登记）",
+      access_denied: "已取消乡建 DAO 登录授权",
+      invalid_state: "登录校验已过期，请重新点击登录",
+      token_exchange_failed: "换取登录令牌失败，请核对 client_secret 与回调地址",
+    };
+    showToast(errMsgMap[authError] || `登录提示：${authError}`);
+    window.history.replaceState({}, "", "/");
+  } else if (riceStatus === "succeeded" && litStall) {
     const s = state.stalls.find((x) => x.id === litStall);
     setTimeout(() => {
       mapRenderer?.triggerRiceFlight(litStall, {

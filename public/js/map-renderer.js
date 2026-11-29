@@ -1,7 +1,6 @@
-// 乡集 · 双尺度活舆图渲染引擎（HTML5 Canvas 2D + DOM 摊位风灯层实时同步）
-// 1. 苍洱市集图（微观山海尺度）：苍山十九峰等高线、飘动玉带云、茶马古道溪径与洱海烟波
-// 2. 乡建溯源图（宏观地理尺度）：全国乡建公社跨越山海汇聚大理的迁徙流光弧线
-// 3. 摊位火苗热度缩放、摊际互助流转脉络、投米入灯粒子涟漪与缘分盲盒聚光灯
+// 乡集 · 苍洱活舆图渲染引擎（HTML5 Canvas 2D + DOM 摊位风灯层实时同步）
+// 1. 苍山洱海山川地貌：苍山十九峰等高线、飘动玉带云、茶马古道溪径与洱海烟波
+// 2. 摊位火苗热度缩放、投米入灯粒子涟漪与缘分盲盒聚光灯
 
 import { ico, resolveStallIconName } from "./icons.js";
 
@@ -28,28 +27,12 @@ function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
 }
 
-// 计算某摊位在「全国乡建溯源视图」中的归一化坐标 (0~100%)
-export function getOriginCoords(stall, index = 0) {
-  const km = Math.max(2, Number(stall.distanceKm) || 80);
-  const normR = clamp(Math.log10(km + 2) / Math.log10(2400), 0.24, 0.94);
-  const angleDeg =
-    typeof stall.originAngle === "number" ? stall.originAngle : -140 + index * 58;
-  const rad = (angleDeg * Math.PI) / 180;
-  const rx = 38 * normR;
-  const ry = 34 * normR;
-  return {
-    x: clamp(50 + Math.cos(rad) * rx, 13, 87),
-    y: clamp(51 + Math.sin(rad) * ry, 17, 83),
-  };
-}
-
 export class CangErMapRenderer {
-  constructor({ canvas, pinsContainer, onSelectStall, onSelectEmptyBooth, calcHeat }) {
+  constructor({ canvas, pinsContainer, onSelectStall, calcHeat }) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.pinsContainer = pinsContainer;
     this.onSelectStall = onSelectStall;
-    this.onSelectEmptyBooth = onSelectEmptyBooth;
     this.calcHeat = calcHeat;
 
     this.width = 960;
@@ -62,11 +45,6 @@ export class CangErMapRenderer {
     this.flows = [];
     this.pulses = {};
     this.selectedId = null;
-
-    this.mode = "local"; // "local" | "origin"
-    this.morphT = 0; // 0 -> 市集展位平面图, 1 -> 全国乡建溯源图
-    this.simDays = 0;
-    this.showFlows = true;
 
     this.pointer = { x: 0.5, y: 0.5, targetX: 0.5, targetY: 0.5 };
     this.pinElements = new Map();
@@ -114,31 +92,26 @@ export class CangErMapRenderer {
     this.canvas.height = Math.round(this.height * this.dpr);
   }
 
-  setState({ boothSlots, allStalls, stalls, flows, pulses, selectedId, simDays, mode, showFlows }) {
+  setState({ boothSlots, allStalls, stalls, flows, pulses, selectedId }) {
     if (Array.isArray(boothSlots) && boothSlots.length) this.boothSlots = boothSlots;
     if (Array.isArray(allStalls)) this.allStalls = allStalls;
     if (Array.isArray(stalls)) this.stalls = stalls;
     if (Array.isArray(flows)) this.flows = flows;
     if (pulses) this.pulses = pulses;
     if (selectedId !== undefined) this.selectedId = selectedId;
-    if (typeof simDays === "number") this.simDays = simDays;
-    if (mode) this.mode = mode;
-    if (typeof showFlows === "boolean") this.showFlows = showFlows;
     this._syncDomPins();
   }
 
   _getParallaxOffset() {
-    const factor = 1 - this.morphT * 0.6;
     return {
-      dx: (this.pointer.x - 0.5) * -6 * factor,
-      dy: (this.pointer.y - 0.5) * -4 * factor,
+      dx: (this.pointer.x - 0.5) * -6,
+      dy: (this.pointer.y - 0.5) * -4,
     };
   }
 
-  getStallScreenPos(stall, index = 0) {
-    const orig = getOriginCoords(stall, index);
-    const px = lerp(stall.x, orig.x, this.morphT);
-    const py = lerp(stall.y, orig.y, this.morphT);
+  getStallScreenPos(stall) {
+    const px = Number(stall.x) || 50;
+    const py = Number(stall.y) || 50;
     const { dx, dy } = this._getParallaxOffset();
     return {
       x: (px / 100) * this.width + dx,
@@ -245,10 +218,10 @@ export class CangErMapRenderer {
       el.querySelector(".wallet-dot").style.display =
         s.walletMode === "vendor_direct" ? "block" : "none";
       el.querySelector(".stall-name-txt").textContent = s.name;
-      el.querySelector(".stall-sub-txt").textContent =
-        this.morphT > 0.55 ? s.originLabel || s.node : "";
+      const subEl = el.querySelector(".stall-sub-txt");
+      if (subEl) subEl.textContent = "";
 
-      const pos = this.getStallScreenPos(s, idx);
+      const pos = this.getStallScreenPos(s);
       el.style.left = `${pos.x.toFixed(1)}px`;
       el.style.top = `${pos.y.toFixed(1)}px`;
     });
@@ -379,60 +352,34 @@ export class CangErMapRenderer {
     const w = this.width;
     const h = this.height;
 
-    const targetMorph = this.mode === "origin" ? 1 : 0;
-    this.morphT = lerp(this.morphT, targetMorph, 0.09);
-    if (Math.abs(this.morphT - targetMorph) < 0.002) this.morphT = targetMorph;
-
     this.pointer.x = lerp(this.pointer.x, this.pointer.targetX, 0.08);
     this.pointer.y = lerp(this.pointer.y, this.pointer.targetY, 0.08);
 
     const { dx, dy } = this._getParallaxOffset();
 
     // 更新已入驻摊位 DOM 位置
-    this.stalls.forEach((s, idx) => {
+    this.stalls.forEach((s) => {
       const el = this.pinElements.get(s.id);
       if (!el) return;
-      const pos = this.getStallScreenPos(s, idx);
+      const pos = this.getStallScreenPos(s);
       el.style.left = `${pos.x.toFixed(1)}px`;
       el.style.top = `${pos.y.toFixed(1)}px`;
-      const sub = el.querySelector(".stall-sub-txt");
-      if (sub) sub.textContent = this.morphT > 0.55 ? s.originLabel || s.node : "";
     });
 
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
 
-    // 温润宣纸昼景底色（不随余温滑块变暗）
+    // 温润宣纸昼景底色
     ctx.fillStyle = "#f6f3ea";
     ctx.fillRect(0, 0, w, h);
 
-    // 1A. 苍山洱海山川田野舆图
-    if (this.morphT < 0.99) {
-      ctx.save();
-      ctx.globalAlpha = 1 - this.morphT;
-      this._drawCangErTerrain(ctx, w, h, time, dx, dy);
-      ctx.restore();
-    }
+    // 1. 苍山洱海山川田野舆图
+    this._drawCangErTerrain(ctx, w, h, time, dx, dy);
 
-    // 1B. 全国乡建节点溯源图
-    if (this.morphT > 0.01) {
-      ctx.save();
-      ctx.globalAlpha = this.morphT;
-      ctx.fillStyle = "#f4f2e8";
-      ctx.fillRect(0, 0, w, h);
-      this._drawOriginNetwork(ctx, w, h, time);
-      ctx.restore();
-    }
-
-    // 2. 摊际互助流转脉络
-    if (this.showFlows) {
-      this._drawMutualAidFlows(ctx, time);
-    }
-
-    // 3. 摊位自身余温暖晕 + 麦芒微粒
+    // 2. 纸面轻柔麦芒微粒
     this._drawLanternHalosAndParticles(ctx, w, h, time);
 
-    // 4. 投米飞行轨迹与涟漪
+    // 3. 投米飞行轨迹与涟漪
     this._drawRipplesAndFlights(ctx);
 
     // 5. 缘分盲盒聚光灯
@@ -683,115 +630,6 @@ export class CangErMapRenderer {
       ctx.fillText("洱海烟波 · 东南", w - 24 + dx * 0.3, h - 62);
     }
     ctx.textAlign = "start";
-  }
-
-  _drawOriginNetwork(ctx, w, h, time) {
-    const cx = w * 0.5;
-    const cy = h * 0.51;
-    const rings = [
-      { r: 0.25, label: "50 km · 大理苍洱在地圈" },
-      { r: 0.56, label: "500 km · 滇西南山野圈" },
-      { r: 0.88, label: "2,000 km · 全国乡建公社共聚圈" },
-    ];
-
-    rings.forEach((ring) => {
-      const rx = w * 0.42 * ring.r;
-      const ry = h * 0.41 * ring.r;
-      ctx.strokeStyle = "rgba(73, 99, 82, 0.22)";
-      ctx.lineWidth = 1.2;
-      ctx.setLineDash([4, 6]);
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.fillStyle = "rgba(73, 91, 78, 0.76)";
-      ctx.font = "11px -apple-system, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(ring.label, cx, cy + ry - 6);
-      ctx.textAlign = "start";
-    });
-
-    this.stalls.forEach((s, idx) => {
-      const pos = this.getStallScreenPos(s, idx);
-      const midX = (pos.x + cx) / 2 + (pos.y - cy) * 0.16;
-      const midY = (pos.y + cy) / 2 - Math.abs(pos.x - cx) * 0.14;
-
-      ctx.strokeStyle = "rgba(185, 128, 42, 0.46)";
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(pos.x, pos.y);
-      ctx.quadraticCurveTo(midX, midY, cx, cy);
-      ctx.stroke();
-
-      const p = (time * 0.28 + idx * 0.19) % 1;
-      const gx = (1 - p) * (1 - p) * pos.x + 2 * (1 - p) * p * midX + p * p * cx;
-      const gy = (1 - p) * (1 - p) * pos.y + 2 * (1 - p) * p * midY + p * p * cy;
-      ctx.fillStyle = "#dc9f3c";
-      ctx.beginPath();
-      ctx.arc(gx, gy, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
-    const pulseR = 16 + Math.sin(time * 2.4) * 4;
-    ctx.fillStyle = "rgba(212, 163, 89, 0.24)";
-    ctx.beginPath();
-    ctx.arc(cx, cy, pulseR, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "#355441";
-    ctx.beginPath();
-    ctx.arc(cx, cy, 6.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "#1d2d23";
-    ctx.font = '700 13px "Noto Serif SC", "Songti SC", serif';
-    ctx.textAlign = "center";
-    ctx.fillText("大理乡集 · 汇聚中心", cx, cy + 25);
-    ctx.textAlign = "start";
-  }
-
-  _drawMutualAidFlows(ctx, time) {
-    const posMap = new Map();
-    const heatMap = new Map();
-    this.stalls.forEach((s, idx) => {
-      posMap.set(s.id, this.getStallScreenPos(s, idx));
-      heatMap.set(s.id, this.calcHeat(s));
-    });
-
-    const pairLinks = this.flows.filter((f) => f.fromStallId && f.toStallId);
-    pairLinks.slice(0, 8).forEach((flow, idx) => {
-      const a = posMap.get(flow.fromStallId);
-      const b = posMap.get(flow.toStallId);
-      if (!a || !b || flow.fromStallId === flow.toStallId) return;
-
-      const avgHeat = ((heatMap.get(flow.fromStallId) || 5) + (heatMap.get(flow.toStallId) || 5)) / 2;
-      const lineAlpha = 0.42;
-
-      const mx = (a.x + b.x) / 2;
-      const my = (a.y + b.y) / 2 - 28;
-
-      ctx.save();
-      ctx.strokeStyle = `rgba(185, 128, 42, ${lineAlpha.toFixed(2)})`;
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash([5, 6]);
-      ctx.lineDashOffset = -time * 18;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.quadraticCurveTo(mx, my, b.x, b.y);
-      ctx.stroke();
-      ctx.restore();
-
-      if (avgHeat >= 3.5) {
-        const t = (time * 0.32 + idx * 0.31) % 1;
-        const bx = (1 - t) * (1 - t) * a.x + 2 * (1 - t) * t * mx + t * t * b.x;
-        const by = (1 - t) * (1 - t) * a.y + 2 * (1 - t) * t * my + t * t * b.y;
-        ctx.fillStyle = "#cf912e";
-        ctx.beginPath();
-        ctx.arc(bx, by, 3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    });
   }
 
   _drawLanternHalosAndParticles(ctx, w, h, time) {

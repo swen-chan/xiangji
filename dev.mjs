@@ -8,6 +8,9 @@ import stateHandler from "./api/state.js";
 import paymentCreateHandler from "./api/payment-create.js";
 import riceReturnHandler from "./api/rice-return.js";
 import hardwarePulseHandler from "./api/hardware-pulse.js";
+import authLoginHandler from "./api/auth-login.js";
+import authCallbackHandler from "./api/auth-callback.js";
+import authSessionHandler from "./api/auth-session.js";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const publicDir = join(__dirname, "public");
@@ -34,6 +37,9 @@ const routes = {
   "/api/rice-return": riceReturnHandler,
   "/rice/return": riceReturnHandler,
   "/api/hardware-pulse": hardwarePulseHandler,
+  "/api/auth-login": authLoginHandler,
+  "/api/auth-callback": authCallbackHandler,
+  "/api/auth-session": authSessionHandler,
 };
 
 function enhanceRes(res) {

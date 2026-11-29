@@ -4,17 +4,9 @@ import {
   getOrder,
   lightStallRecord,
   persistStore,
+  readCookie,
   unsealOrderContext,
 } from "./_store.js";
-
-function readCookie(req, name) {
-  const header = req.headers?.cookie || "";
-  const match = header
-    .split(";")
-    .map((s) => s.trim())
-    .find((s) => s.startsWith(name + "="));
-  return match ? match.slice(name.length + 1) : "";
-}
 
 export default async function handler(req, res) {
   const riceOrderId = req.query?.rice_order_id;

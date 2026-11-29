@@ -609,6 +609,15 @@ export function addCommunityPost(input) {
   return post;
 }
 
+export function readCookie(req, name) {
+  const header = req.headers?.cookie || "";
+  const match = header
+    .split(";")
+    .map((s) => s.trim())
+    .find((s) => s.startsWith(name + "="));
+  return match ? match.slice(name.length + 1) : "";
+}
+
 export function saveOrder(riceOrderId, data) {
   globalStore.orders.set(riceOrderId, { ...data, createdAt: Date.now() });
 }

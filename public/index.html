@@ -157,7 +157,6 @@
         <a class="dao-logo-link" href="https://xjdao.net" target="_blank" rel="noopener noreferrer" title="乡建 DAO 社区">
           <img class="dao-logo-img" src="/art/xjdao-logo.png" alt="乡建 DAO" width="38" height="38" fetchpriority="high" />
         </a>
-        <div class="brand-seal" aria-hidden="true">乡建共创</div>
         <div class="brand-title-wrap">
           <h1 id="appTitle" tabindex="-1">
             乡集
@@ -171,14 +170,19 @@
       </div>
 
       <div class="header-actions">
-        <button type="button" class="user-wallet-pill" id="userRoleBtn" title="点击切换演示身份">
-          <svg class="ico" aria-hidden="true"><use href="#ico-user"></use></svg>
-          <span id="userNameLabel">赶集青年·小周</span>
-          <span class="rice-bag" id="riceBagBadge">
-            <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-wheat"></use></svg>
-            <span id="riceBagCount">6 稻米</span>
-          </span>
+        <span class="rice-bag-pill" id="riceBagBadge" title="参与市集互助任务获赠的体验稻米">
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-wheat"></use></svg>
+          <span id="riceBagCount">6 稻米</span>
+        </span>
+        <button type="button" class="auth-btn" id="authLoginBtn">
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-user"></use></svg>
+          <span>登录乡建 DAO</span>
         </button>
+        <div class="user-session-pill" id="userSessionBox" hidden>
+          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-user"></use></svg>
+          <span id="userHandleLabel">@handle</span>
+          <button type="button" class="text-link-btn" id="authLogoutBtn">退出</button>
+        </div>
         <button type="button" class="soft-gold" id="openTasksBtn">
           <svg class="ico" aria-hidden="true"><use href="#ico-hands"></use></svg>
           <span>互助任务</span>
@@ -210,29 +214,6 @@
           <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-star"></use></svg>
           <span>已收藏</span>
         </button>
-      </div>
-
-      <div class="map-controls">
-        <div class="seg-switch" id="viewModeSwitch" role="group" aria-label="舆图尺度切换">
-          <button type="button" class="seg-btn active" data-mode="local">
-            <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-compass"></use></svg>
-            <span>苍洱市集</span>
-          </button>
-          <button type="button" class="seg-btn" data-mode="origin">
-            <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-globe"></use></svg>
-            <span>乡建溯源</span>
-          </button>
-        </div>
-        <button type="button" class="pill flow-toggle active" id="toggleFlowsBtn" title="显示或隐藏摊际与社区互助流转脉络">
-          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-flow"></use></svg>
-          <span>互助脉络</span>
-        </button>
-        <label class="decay-box" for="decaySlider" title="拖动模拟散集后时间流逝：火苗大小直观呈现摊位热度衰减与余温变化">
-          <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-clock"></use></svg>
-          <span>余温模拟</span>
-          <input type="range" id="decaySlider" min="0" max="15" value="0" />
-          <span class="decay-val" id="decayLabel">今天</span>
-        </label>
       </div>
     </div>
 
@@ -269,17 +250,6 @@
         </div>
       </div>
     </div>
-
-    <section class="ledger-section" aria-labelledby="ledgerHeading">
-      <div class="ledger-head">
-        <h2 id="ledgerHeading">
-          <svg class="ico" aria-hidden="true"><use href="#ico-wheat"></use></svg>
-          <span>市集互助流转志</span>
-        </h2>
-        <span class="meta">每一次接任务搭把手、送稻米、新摊入驻都会实时记录在此</span>
-      </div>
-      <div class="ledger-list" id="ledgerList"></div>
-    </section>
   </div>
 
   <!-- 1. 摊位详情模态对话框（原生 <dialog>，支持 Esc 与背景轻点关闭） -->
@@ -483,7 +453,7 @@
         <label for="shareTextInput">动态正文（纯文字，最多 300 字）</label>
         <textarea id="shareTextInput" rows="4" maxlength="300" placeholder="写下你在赶集现场遇到的好人好物与互助故事…" autofocus></textarea>
         <div class="form-hint hint-split">
-          <span>目标广场：<code>xjdao.net</code> 乡建社区动态流</span>
+          <span id="sharePublishModeHint">目标广场：<code>xjdao.net</code> 乡建社区动态流（登录后直接公开发布）</span>
           <span class="tabular" id="shareCharCount">0 / 300</span>
         </div>
       </div>
@@ -497,29 +467,7 @@
     </div>
   </dialog>
 
-  <!-- 6. 演示身份切换对话框 -->
-  <dialog class="modal-dialog modal-narrow" id="roleDialog" closedby="any" aria-labelledby="roleDialogTitle">
-    <div class="dialog-head">
-      <div>
-        <h1 id="roleDialogTitle">切换当前赶集角色</h1>
-        <p class="dialog-sub">选择预设赶集伙伴身份或输入自定义称呼</p>
-      </div>
-      <button type="button" class="icon-close-btn" data-close="roleDialog" aria-label="关闭身份切换窗口" autofocus>
-        <svg class="ico" aria-hidden="true"><use href="#ico-close"></use></svg>
-      </button>
-    </div>
-
-    <div class="divided-list" id="personaList"></div>
-    <div class="form-group role-custom-group">
-      <label for="customRoleInput">自定义赶集称呼</label>
-      <div class="inline-input-row">
-        <input id="customRoleInput" placeholder="例如：大理游民·阿灿" />
-        <button type="button" class="primary" id="saveCustomRoleBtn">切换</button>
-      </div>
-    </div>
-  </dialog>
-
-  <!-- 7. 缘分盲盒签文对话框 -->
+  <!-- 6. 缘分盲盒签文对话框 -->
   <dialog class="modal-dialog modal-narrow" id="fortuneDialog" closedby="any" aria-labelledby="fortuneDialogTitle">
     <div class="fortune-sheet" id="fortuneCardBox"></div>
   </dialog>

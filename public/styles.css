@@ -564,7 +564,7 @@ button.soft-gold:hover {
   gap: 8px;
   box-shadow: 0 10px 26px rgba(20, 32, 25, 0.26);
   cursor: pointer;
-  animation: broadcastInOut 3.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: broadcastInOut 5.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .task-broadcast-pill .bc-reward {
@@ -586,7 +586,7 @@ button.soft-gold:hover {
   background: #e3b35a;
   width: 100%;
   transform-origin: left center;
-  animation: shrinkBar 3.1s linear forwards;
+  animation: shrinkBar 5.7s linear forwards;
 }
 
 @keyframes broadcastInOut {
@@ -594,8 +594,8 @@ button.soft-gold:hover {
     opacity: 0;
     transform: translateY(-10px) scale(0.97);
   }
-  11%,
-  82% {
+  7%,
+  89% {
     opacity: 1;
     transform: translateY(0) scale(1);
   }
@@ -1222,7 +1222,8 @@ button.danger:hover {
 }
 
 .default-address-choice {
-  width: fit-content;
+  display: inline-flex;
+  align-items: center;
   gap: 8px;
   margin-top: 2px;
   color: var(--ink);
@@ -1233,7 +1234,14 @@ button.danger:hover {
 .default-address-choice input {
   width: 17px;
   height: 17px;
+  padding: 0;
+  margin: 0;
+  flex-shrink: 0;
   accent-color: var(--moss);
+}
+
+.default-address-choice span {
+  white-space: nowrap;
 }
 
 .address-editor-actions {
@@ -1310,23 +1318,62 @@ button.danger:hover {
   align-items: center;
   gap: 10px;
   margin-top: 2px;
+  flex-wrap: wrap;
 }
 
-.detail-sub-actions {
+.order-record-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.checkout-actions-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.checkout-demo-btn {
+  width: 100%;
+  font-size: 13px;
+}
+
+.order-success-card {
+  margin-top: 12px;
+  padding: 13px 15px;
+  border-radius: var(--radius-md);
+  background: var(--moss-soft);
+  border: 1px solid rgba(53, 84, 65, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.order-success-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--moss-dark);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.order-success-copy {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.order-success-actions {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
 }
 
-.detail-sub-actions button {
+.order-success-actions button {
   flex: 1;
-  min-width: 120px;
-}
-
-.like-btn.liked {
-  border-color: #c96446;
-  background: #faece8;
-  color: #8f321a;
+  min-width: 130px;
 }
 
 .meta {
@@ -1510,7 +1557,8 @@ body.scan-onboard-mode #onboardDialog::backdrop {
   color: var(--ink);
 }
 
-.fav-star-btn {
+.fav-star-btn,
+.like-heart-btn {
   width: 34px;
   height: 34px;
   padding: 0;
@@ -1524,6 +1572,17 @@ body.scan-onboard-mode #onboardDialog::backdrop {
   color: var(--amber);
   background: var(--amber-soft);
   border-color: #dec18d;
+}
+
+.like-heart-btn:hover {
+  color: #c24531;
+  border-color: #d89b8d;
+}
+
+.like-heart-btn.liked {
+  color: #c24531;
+  background: #fbece9;
+  border-color: #df9a8b;
 }
 
 .stall-meta-row {
@@ -1781,7 +1840,7 @@ body.scan-onboard-mode #onboardDialog::backdrop {
   gap: 8px;
 }
 
-input:not([type="range"]),
+input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
 select,
 textarea {
   width: 100%;

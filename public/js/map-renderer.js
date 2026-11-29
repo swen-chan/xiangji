@@ -5,18 +5,18 @@
 import { ico, resolveStallIconName } from "./icons.js";
 
 export const DEFAULT_BOOTH_SLOTS = [
-  { boothId: "A02", x: 40.2, y: 23.0 },
-  { boothId: "A04", x: 43.2, y: 13.5 },
-  { boothId: "A01", x: 43.6, y: 32.0 },
-  { boothId: "B01", x: 48.0, y: 39.5 },
-  { boothId: "C01", x: 43.4, y: 46.5 },
-  { boothId: "B02", x: 47.4, y: 52.5 },
-  { boothId: "B04", x: 44.0, y: 60.5 },
-  { boothId: "B03", x: 47.2, y: 68.5 },
-  { boothId: "A03", x: 50.2, y: 75.8 },
-  { boothId: "C03", x: 48.6, y: 83.2 },
-  { boothId: "C02", x: 55.2, y: 85.2 },
-  { boothId: "C04", x: 56.2, y: 92.2 },
+  { boothId: "A02", x: 42.4, y: 30.4 },
+  { boothId: "A04", x: 41.8, y: 26.2 },
+  { boothId: "A01", x: 45.0, y: 36.2 },
+  { boothId: "B01", x: 48.8, y: 40.5 },
+  { boothId: "C01", x: 43.2, y: 44.8 },
+  { boothId: "B02", x: 47.2, y: 50.2 },
+  { boothId: "B04", x: 43.6, y: 56.5 },
+  { boothId: "B03", x: 47.0, y: 62.6 },
+  { boothId: "A03", x: 49.4, y: 69.2 },
+  { boothId: "C03", x: 47.4, y: 76.2 },
+  { boothId: "C02", x: 53.4, y: 79.6 },
+  { boothId: "C04", x: 55.0, y: 83.2 },
 ];
 
 function lerp(a, b, t) {
@@ -138,14 +138,27 @@ export class CangErMapRenderer {
       return null;
     }
 
-    // 满幅聚焦苍山—大理坝子—洱海核心区域（无画中画边框），保证横屏与竖屏下全部坝子摊位均清晰可见
+    // 精裁收窄东西两侧多余远山，聚焦左苍山山麓 + 宽阔大理坝子 + 完整洱海与东岸轮廓
     const natW = image.naturalWidth;
     const natH = image.naturalHeight;
-    const scale = Math.max(w / natW, h / (natH * 0.92));
+    const portrait = w / h < 1;
+
+    let scale;
+    if (portrait) {
+      // 竖屏：保留约 74% 南北向高，让大理坝子与大半片洱海自然铺满
+      scale = Math.max(w / natW, h / (natH * 0.74));
+    } else {
+      // 横屏：尽量将画面水平裁至原图 62% 宽（仅留两侧雅致山形），同时守住纵向 64% 高度避免超宽屏裁切南北摊位
+      const tightWScale = w / (natW * 0.62);
+      const safeMaxHScale = h / (natH * 0.64);
+      const minCoverScale = Math.max(w / natW, h / (natH * 0.78));
+      scale = Math.max(minCoverScale, Math.min(tightWScale, safeMaxHScale));
+    }
+
     const sourceW = Math.min(natW, w / scale);
     const sourceH = Math.min(natH, h / scale);
-    const focusX = natW * 0.505 - dx * 1.1;
-    const focusY = natH * 0.525 - dy * 1.1;
+    const focusX = natW * (portrait ? 0.502 : 0.532) - dx * 1.1;
+    const focusY = natH * 0.522 - dy * 1.1;
     const sourceX = clamp(focusX - sourceW / 2, 0, Math.max(0, natW - sourceW));
     const sourceY = clamp(focusY - sourceH / 2, 0, Math.max(0, natH - sourceH));
 

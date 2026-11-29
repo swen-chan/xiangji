@@ -86,7 +86,7 @@ const state = {
     JSON.parse(localStorage.getItem("xiangji_favs") || localStorage.getItem("xjz_favs") || "[]")
   ),
   riceBag: Number(
-    localStorage.getItem("xiangji_rice_bag") || localStorage.getItem("xjz_rice_bag") || "6"
+    localStorage.getItem("xiangji_rice_bag") || localStorage.getItem("xjz_rice_bag") || "20"
   ),
   onlyFavs: false,
   likedStalls: new Set(),
@@ -109,6 +109,7 @@ const state = {
   seenBroadcastIds: new Set(),
   broadcastQueue: [],
   broadcastShowing: false,
+  taskBroadcastCursor: 0,
   clockOffsetMs: 0,
 };
 
@@ -479,12 +480,38 @@ function updateHeaderWallet(bump = false) {
   }
 }
 
-// 主界面「某某摊发布了什么任务」胶囊广播，展示约 3.2 秒后自动平滑淡去
-function enqueueTaskBroadcast(bc) {
-  if (!bc || state.seenBroadcastIds.has(bc.id)) return;
-  state.seenBroadcastIds.add(bc.id);
+// 主界面「某某摊发布了什么任务」胶囊广播，展示约 5.8 秒后平滑淡去；并支持每 20 秒轮播待揭榜任务
+const BROADCAST_DURATION_MS = 5800;
+const BROADCAST_CYCLE_INTERVAL_MS = 20000;
+let broadcastHideTimer = null;
+
+function enqueueTaskBroadcast(bc, { force = false } = {}) {
+  if (!bc) return;
+  if (!force && state.seenBroadcastIds.has(bc.id)) return;
+  if (bc.id) state.seenBroadcastIds.add(bc.id);
   state.broadcastQueue.push(bc);
   pumpBroadcastQueue();
+}
+
+function enqueueNextOpenTaskBroadcast() {
+  if (document.hidden || state.broadcastShowing || state.broadcastQueue.length) return;
+  if (document.querySelector("dialog.modal-dialog[open]")) return;
+  const openTasks = state.tasks.filter((t) => t.status === "open");
+  if (!openTasks.length) return;
+  const task = openTasks[state.taskBroadcastCursor % openTasks.length];
+  state.taskBroadcastCursor = (state.taskBroadcastCursor + 1) % openTasks.length;
+  enqueueTaskBroadcast(
+    {
+      id: `cycle-${task.id}-${Date.now()}`,
+      stallId: task.stallId,
+      stallName: task.stallName,
+      stallIcon: task.stallIcon,
+      taskId: task.id,
+      title: task.title,
+      reward: task.reward,
+    },
+    { force: true }
+  );
 }
 
 function pumpBroadcastQueue() {
@@ -502,18 +529,20 @@ function pumpBroadcastQueue() {
     </div>
   `;
   document.getElementById("activeBroadcastPill")?.addEventListener("click", () => {
+    clearTimeout(broadcastHideTimer);
     slot.innerHTML = "";
     state.broadcastShowing = false;
     openTaskModal();
   });
 
-  setTimeout(() => {
+  clearTimeout(broadcastHideTimer);
+  broadcastHideTimer = setTimeout(() => {
     slot.innerHTML = "";
     state.broadcastShowing = false;
     if (state.broadcastQueue.length) {
       setTimeout(pumpBroadcastQueue, 260);
     }
-  }, 3200);
+  }, BROADCAST_DURATION_MS);
 }
 
 function getFilteredStalls() {
@@ -710,10 +739,20 @@ function openStallDetail(stallId) {
           <input type="text" class="order-note-input" id="orderNoteInput" name="orderNote" autocomplete="off" maxlength="80" placeholder="如现烤、少糖或期望发货时间" />
         </div>
 
-        <button type="submit" class="gold" id="placeOrderBtn">
-          ${ico("wheat", "ico-sm")}
-          <span id="placeOrderBtnText">立即用稻米下单</span>
-        </button>
+        <div class="checkout-actions-stack">
+          <button type="submit" class="gold" id="placeOrderBtn" data-pay-mode="demo">
+            ${ico("wheat", "ico-sm")}
+            <span id="placeOrderBtnText">立即用体验稻米下单</span>
+          </button>
+          ${
+            s.walletMode === "vendor_direct" || s.walletMode === "env_fallback"
+              ? `<button type="button" class="checkout-demo-btn" id="placeRealOrderBtn">
+                  <span>前往 xjdao.net 积分收银台真实付款</span>
+                </button>`
+              : ""
+          }
+        </div>
+        <div id="orderSuccessSlot" hidden></div>
       </form>
     </section>
   `;
@@ -773,6 +812,9 @@ function openStallDetail(stallId) {
         </div>
       </div>
       <div class="dialog-head-actions">
+        <button type="button" class="like-heart-btn ${isLiked ? "liked" : ""}" id="likeStallBtn" aria-label="${isLiked ? "已点赞支持" : "点赞支持摊位"}" aria-pressed="${isLiked}" title="点赞支持（同步线下语音播报）">
+          ${ico(isLiked ? "heart-filled" : "heart")}
+        </button>
         <button type="button" class="fav-star-btn ${isFav ? "active" : ""}" id="favStallBtn" aria-label="${isFav ? "取消收藏摊位" : "收藏摊位"}" aria-pressed="${isFav}" title="${isFav ? "已收藏，点击取消" : "收藏摊位"}">
           ${ico(isFav ? "star-filled" : "star")}
         </button>
@@ -794,17 +836,6 @@ function openStallDetail(stallId) {
     ${goodsSectionHtml}
 
     ${tasksHtml}
-
-    <div class="actions-row detail-sub-actions">
-      <button type="button" class="like-btn ${isLiked ? "liked" : ""}" id="likeStallBtn">
-        ${ico("heart", "ico-sm")}
-        <span>点赞支持</span>
-      </button>
-      <button type="button" id="shareStallBtn">
-        ${ico("megaphone", "ico-sm")}
-        <span>分享到社区动态</span>
-      </button>
-    </div>
   `;
 
   const updateOrderSummary = () => {
@@ -816,11 +847,16 @@ function openStallDetail(stallId) {
       totalRice += q * (Number(g.price) || 1);
     }
     const orderBtn = document.getElementById("placeOrderBtn");
+    const realBtn = document.getElementById("placeRealOrderBtn");
     const orderTxt = document.getElementById("placeOrderBtnText");
-    if (orderBtn) orderBtn.disabled = pendingRice.has(s.id) || totalQty === 0;
+    const disabled = pendingRice.has(s.id) || totalQty === 0;
+    if (orderBtn) orderBtn.disabled = disabled;
+    if (realBtn) realBtn.disabled = disabled;
     if (orderTxt) {
       orderTxt.textContent =
-        totalQty > 0 ? `立即用稻米下单（${totalRice} 稻米）` : "请先选择风物数量";
+        totalQty > 0
+          ? `立即用体验稻米下单（${totalRice} 稻米 · 余 ${state.riceBag}）`
+          : "请先选择风物数量";
     }
   };
 
@@ -910,8 +946,43 @@ function openStallDetail(stallId) {
     addressEl.focus();
   });
 
-  orderForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
+  const showOrderSuccessCard = (order) => {
+    const slot = document.getElementById("orderSuccessSlot");
+    if (!slot || !order) return;
+    slot.hidden = false;
+    slot.innerHTML = `
+      <div class="order-success-card" role="status">
+        <div class="order-success-head">
+          <span>${ico("check", "ico-sm")} 下单成功 · 已存入「我的订单」</span>
+          <span class="tabular">${Number(order.totalRice) || 1} 稻米</span>
+        </div>
+        <div class="order-success-copy">
+          已在「${escapeHtml(order.stallName || s.name)}」下单：${escapeHtml(order.orderSummary || "风物选购")}。顺手分享到乡建DAO社区，让更多伙伴看到这家好摊！
+        </div>
+        <div class="order-success-actions">
+          <button type="button" class="gold" id="shareNewOrderBtn">
+            ${ico("megaphone", "ico-sm")}
+            <span>分享购买到社区动态</span>
+          </button>
+          <button type="button" id="viewOrdersAfterPayBtn">
+            ${ico("receipt", "ico-sm")}
+            <span>查看我的订单</span>
+          </button>
+        </div>
+      </div>
+    `;
+    document.getElementById("shareNewOrderBtn")?.addEventListener("click", async () => {
+      await closeDialog("detailDialog");
+      openShareModal(order.stallId || s.id, order);
+    });
+    document.getElementById("viewOrdersAfterPayBtn")?.addEventListener("click", async () => {
+      await closeDialog("detailDialog");
+      openOrdersModal();
+    });
+    slot.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
+
+  const submitOrderWithMode = async (payMode = "demo") => {
     if (pendingRice.has(s.id)) return;
     const pickedItems = goods
       .map((g) => ({
@@ -948,22 +1019,41 @@ function openStallDetail(stallId) {
     localStorage.setItem(LEGACY_SHIPPING_KEY, JSON.stringify(state.shippingInfo));
 
     pendingRice.add(s.id);
-    orderButton.disabled = true;
+    if (orderButton) orderButton.disabled = true;
+    const realButton = document.getElementById("placeRealOrderBtn");
+    if (realButton) realButton.disabled = true;
     try {
-      await checkoutStallOrder(s.id, pickedItems, { recipient, phone, address, orderNote });
+      const createdOrder = await checkoutStallOrder(
+        s.id,
+        pickedItems,
+        { recipient, phone, address, orderNote },
+        { mode: payMode }
+      );
+      if (createdOrder && state.selectedStallId === s.id) {
+        showOrderSuccessCard(createdOrder);
+      }
     } finally {
       pendingRice.delete(s.id);
       if (state.selectedStallId === s.id) {
         updateOrderSummary();
       }
     }
+  };
+
+  orderForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    await submitOrderWithMode("demo");
+  });
+
+  document.getElementById("placeRealOrderBtn")?.addEventListener("click", async () => {
+    await submitOrderWithMode("real");
   });
 
   document.getElementById("likeStallBtn").onclick = async () => {
     await likeStall(s.id);
   };
-  document.getElementById("shareStallBtn").onclick = () => openShareModal(s.id);
   document.getElementById("favStallBtn").onclick = () => {
+    const favBtn = document.getElementById("favStallBtn");
     if (state.favorites.has(s.id)) {
       state.favorites.delete(s.id);
       showToast("已取消收藏");
@@ -971,8 +1061,15 @@ function openStallDetail(stallId) {
       state.favorites.add(s.id);
       showToast("已收藏该摊位");
     }
+    const nowFav = state.favorites.has(s.id);
+    if (favBtn) {
+      favBtn.classList.toggle("active", nowFav);
+      favBtn.setAttribute("aria-pressed", String(nowFav));
+      favBtn.setAttribute("aria-label", nowFav ? "取消收藏摊位" : "收藏摊位");
+      favBtn.title = nowFav ? "已收藏，点击取消" : "收藏摊位";
+      favBtn.innerHTML = ico(nowFav ? "star-filled" : "star");
+    }
     saveUserLocal();
-    openStallDetail(s.id);
     renderAll();
   };
 
@@ -997,7 +1094,12 @@ async function likeStall(stallId) {
   if (res?.ok) {
     state.likedStalls.add(stallId);
     const btn = document.getElementById("likeStallBtn");
-    if (btn) btn.classList.add("liked");
+    if (btn) {
+      btn.classList.add("liked");
+      btn.setAttribute("aria-pressed", "true");
+      btn.setAttribute("aria-label", "已点赞支持");
+      btn.innerHTML = ico("heart-filled");
+    }
     const pos = mapRenderer?.getStallScreenPos(stall);
     if (pos) mapRenderer?.addRipple(pos.x, pos.y, "#c98b2d");
     renderHardwareVoiceFeedback();
@@ -1013,10 +1115,10 @@ function saveLocalOrder(order) {
   renderAll();
 }
 
-// 摊位直接用稻米下单（支持直连 xjdao.net 收银台 或 演示下单）
-async function checkoutStallOrder(stallId, items, shipping = {}) {
+// 摊位直接用稻米下单（默认体验稻米即时演示下单，亦支持跳转 xjdao.net 积分收银台真实付款）
+async function checkoutStallOrder(stallId, items, shipping = {}, options = {}) {
   const stall = state.stalls.find((s) => s.id === stallId);
-  if (!stall) return;
+  if (!stall) return null;
 
   const recipient = String(shipping.recipient || "").trim();
   const phone = String(shipping.phone || "").trim();
@@ -1029,10 +1131,11 @@ async function checkoutStallOrder(stallId, items, shipping = {}) {
     .join("、")
     .slice(0, 80);
 
-  const canUseRealCheckout =
-    stall.walletMode === "vendor_direct" || stall.walletMode === "env_fallback";
+  const useRealCheckout =
+    options.mode === "real" &&
+    (stall.walletMode === "vendor_direct" || stall.walletMode === "env_fallback");
 
-  if (!canUseRealCheckout) {
+  if (!useRealCheckout) {
     const data = await postStateAction({
       action: "create_order",
       stallId,
@@ -1044,7 +1147,21 @@ async function checkoutStallOrder(stallId, items, shipping = {}) {
       userName: getActorName(),
     });
     if (data?.ok) {
-      if (data.order) saveLocalOrder(data.order);
+      const createdOrder = data.order || {
+        id: `ord-local-${Date.now().toString(36)}`,
+        stallId,
+        stallName: stall.name,
+        boothId: stall.boothId || "",
+        orderSummary,
+        totalRice,
+        recipient,
+        phone,
+        address,
+        note: orderNote,
+        status: "confirmed",
+        createdAt: Date.now(),
+      };
+      saveLocalOrder(createdOrder);
       const hadRice = state.riceBag >= totalRice;
       if (hadRice) {
         state.riceBag = Math.max(0, state.riceBag - totalRice);
@@ -1056,8 +1173,9 @@ async function checkoutStallOrder(stallId, items, shipping = {}) {
         label: `下单 ${totalRice} 稻米`,
       });
       showToast(`已下单「${orderSummary}」（${totalRice} 稻米），已存入「我的订单」`);
+      return createdOrder;
     }
-    return;
+    return null;
   }
 
   showToast("正在连接 xjdao.net 创建风物收款订单…");
@@ -1079,11 +1197,13 @@ async function checkoutStallOrder(stallId, items, shipping = {}) {
     const data = await resp.json();
     if (!resp.ok || !data.checkoutUrl) {
       showToast("下单提示：" + (data.message || data.error || "请检查收款密钥配置"));
-      return;
+      return null;
     }
     window.location.href = data.checkoutUrl;
+    return null;
   } catch {
     showToast("连接 xjdao.net 超时，请稍后重试");
+    return null;
   }
 }
 
@@ -1123,16 +1243,28 @@ function renderOrdersModalContent() {
           </div>
           <div class="order-record-foot">
             <span class="meta">${escapeHtml(statusLabel)}${dt ? ` · ${escapeHtml(dt)}` : ""}</span>
-            ${
-              o.stallId
-                ? `<button type="button" class="text-link-btn order-visit-btn" data-stall-id="${escapeHtml(o.stallId)}">回看摊位 →</button>`
-                : ""
-            }
+            <div class="order-record-actions">
+              <button type="button" class="text-link-btn order-share-btn" data-order-id="${escapeHtml(o.id)}">分享动态</button>
+              ${
+                o.stallId
+                  ? `<button type="button" class="text-link-btn order-visit-btn" data-stall-id="${escapeHtml(o.stallId)}">回看摊位 →</button>`
+                  : ""
+              }
+            </div>
           </div>
         </div>
       `;
     })
     .join("");
+
+  listEl.querySelectorAll(".order-share-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const targetOrder = orders.find((item) => item.id === btn.dataset.orderId);
+      if (!targetOrder) return;
+      await closeDialog("ordersDialog");
+      openShareModal(targetOrder.stallId || null, targetOrder);
+    });
+  });
 
   listEl.querySelectorAll(".order-visit-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
@@ -1856,18 +1988,36 @@ function drawStallPoster(stall) {
   );
 }
 
-// 纯文字「分享到乡建DAO社区动态」弹窗
-function openShareModal(stallId = null) {
-  state.sharingStallId = stallId;
+// 纯文字「分享到乡建DAO社区动态」弹窗（支持传入订单对象自动生成购入动态文案）
+function openShareModal(stallId = null, order = null) {
+  const targetStallId = stallId || order?.stallId || null;
+  state.sharingStallId = targetStallId;
   state.pendingShareKey = "";
   state.pendingShareText = "";
   renderAuthHeader();
 
-  const stall = stallId ? state.stalls.find((s) => s.id === stallId) : null;
+  const stall = targetStallId ? state.stalls.find((s) => s.id === targetStallId) : null;
   const input = document.getElementById("shareTextInput");
   const linkedBox = document.getElementById("shareLinkedStallBox");
 
-  if (stall) {
+  if (order) {
+    const shopName = order.stallName || stall?.name || "乡集摊位";
+    const itemsText = order.orderSummary || "一份乡土风物";
+    const riceCost = Number(order.totalRice) || 1;
+    input.value = `刚在大理《乡集》的「${shopName}」用 ${riceCost} 稻米买了${itemsText}！乡建好物很有温度，推荐大家来逛逛～ #乡建DAO #大理乡集`;
+    if (stall) {
+      linkedBox.hidden = false;
+      linkedBox.innerHTML = `
+        <div style="display:flex;justify-content:space-between;gap:8px;font-weight:600;color:var(--moss-dark);margin-bottom:2px;">
+          <span>关联订单摊位：${escapeHtml(stall.boothId || "")} ${escapeHtml(stall.name)}</span>
+          <span>${escapeHtml(stall.node)}</span>
+        </div>
+        <div class="meta">${escapeHtml(getPublicOrigin())}/?stall=${escapeHtml(stall.id)}</div>
+      `;
+    } else {
+      linkedBox.hidden = true;
+    }
+  } else if (stall) {
     input.value = `在大理《乡集》偶遇了来自「${stall.node}」的【${stall.name}】！${stall.story.slice(0, 68)} 欢迎大家用稻米支持、为摊位增加热度～ #乡建DAO #大理乡集`;
     linkedBox.hidden = false;
     linkedBox.innerHTML = `
@@ -2391,6 +2541,8 @@ async function init() {
   const supportedStall = qs.get("supported_stall") || qs.get("lit_stall");
   const txId = qs.get("tx_id");
   const walletMode = qs.get("wallet_mode");
+  const orderIdParam = qs.get("order_id") || "";
+  const amountParam = qs.get("amount") || "";
   const orderSummary = qs.get("order_summary") || "";
 
   if (mode === "onboard") {
@@ -2432,18 +2584,31 @@ async function init() {
     window.history.replaceState({}, "", "/");
   } else if (riceStatus === "succeeded" && supportedStall) {
     const s = state.stalls.find((x) => x.id === supportedStall);
+    const matchedOrder =
+      (orderIdParam && state.orders.find((o) => o.id === orderIdParam)) ||
+      (txId && state.orders.find((o) => o.txId === txId)) ||
+      {
+        id: orderIdParam || `ord-${Date.now().toString(36)}`,
+        stallId: supportedStall,
+        stallName: s?.name || supportedStall,
+        orderSummary: orderSummary || `${s?.name || "风物"} 支持订单`,
+        totalRice: Number(amountParam) || 1,
+        status: "paid",
+        createdAt: Date.now(),
+      };
+    saveLocalOrder(matchedOrder);
     setTimeout(() => {
       mapRenderer?.triggerRiceFlight(supportedStall, {
         count: 6,
         label: "下单支付成功",
       });
-      if (s) openStallDetail(supportedStall);
       const destMsg =
         walletMode === "vendor_direct" ? "稻米已直达摊主钱包" : "核验通过";
       const orderDesc = orderSummary ? `「${orderSummary}」已下单` : `已支持「${s?.name || supportedStall}」`;
       showToast(
-        `${orderDesc}（${destMsg}${txId ? ` · 交易号 ${txId.slice(0, 8)}…` : ""}），可在「我的订单」查看`
+        `${orderDesc}（${destMsg}${txId ? ` · 交易号 ${txId.slice(0, 8)}…` : ""}），可顺手分享动态`
       );
+      openShareModal(supportedStall, matchedOrder);
     }, 350);
     window.history.replaceState({}, "", "/");
   } else if (riceStatus === "verification_failed") {
@@ -2458,6 +2623,11 @@ async function init() {
   setInterval(() => {
     if (!document.hidden) fetchServerState(false);
   }, 3200);
+
+  // 5. 每 20 秒轮播弹出一条待揭榜互助任务广播（有弹窗打开时自动避让，每次停留约 5.8 秒）
+  setInterval(() => {
+    enqueueNextOpenTaskBroadcast();
+  }, BROADCAST_CYCLE_INTERVAL_MS);
 }
 
 init();

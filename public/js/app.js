@@ -434,12 +434,22 @@ function renderAuthHeader() {
   const xjDesc = document.getElementById("xjdaoAccountDesc");
   const xjLoginBtn = document.getElementById("xjdaoLoginActionBtn");
   const xjLogoutBtn = document.getElementById("xjdaoLogoutActionBtn");
+  const xjNeedsReauth = Boolean(xjLabel && !state.auth.user?.canPost);
   if (xjDesc) {
-    xjDesc.textContent = xjLabel
-      ? `已登录 ${xjLabel}${state.auth.user?.canPost ? "（已授发帖权）" : ""}`
-      : "未登录 · xjdao.net（支持发帖与稻米记录）";
+    if (xjLabel && state.auth.user?.canPost) {
+      xjDesc.textContent = `已登录 ${xjLabel}（已授发帖权）`;
+    } else if (xjLabel && state.auth.user?.tokenExpired) {
+      xjDesc.textContent = `已登录 ${xjLabel}（发帖令牌已过期，请重新登录）`;
+    } else if (xjLabel) {
+      xjDesc.textContent = `已登录 ${xjLabel}（缺少发帖权限，请重新登录）`;
+    } else {
+      xjDesc.textContent = "未登录 · xjdao.net（支持发帖与稻米记录）";
+    }
   }
-  if (xjLoginBtn) xjLoginBtn.hidden = Boolean(xjLabel);
+  if (xjLoginBtn) {
+    xjLoginBtn.hidden = Boolean(xjLabel && !xjNeedsReauth);
+    xjLoginBtn.textContent = xjNeedsReauth ? "重新登录 乡建DAO" : "使用 乡建DAO 登录";
+  }
   if (xjLogoutBtn) xjLogoutBtn.hidden = !xjLabel;
 
   const semiDesc = document.getElementById("semiAccountDesc");
@@ -456,22 +466,20 @@ function renderAuthHeader() {
   if (semiLogoutBtn) semiLogoutBtn.hidden = !semiLabel;
 
   if (shareHint) {
-    if (xjLabel) {
-      if (state.auth.user?.canPost) {
-        shareHint.innerHTML = `已授权 <code>${escapeHtml(xjLabel)}</code> · 提交后直接公开发布到 <code>xjdao.net</code> 广场`;
-      } else if (state.auth.user?.tokenExpired) {
-        shareHint.innerHTML = `已登录 <code>${escapeHtml(xjLabel)}</code>（发帖令牌满 15 分钟已过期，点击下方一键续期）`;
-      } else {
-        shareHint.innerHTML = `已登录 <code>${escapeHtml(xjLabel)}</code>（缺少发帖权限 posts:write，请重新授权）`;
-      }
+    if (xjLabel && state.auth.user?.canPost) {
+      shareHint.innerHTML = `已授权 <code>${escapeHtml(xjLabel)}</code> · 提交后直接公开发布到 <code>xjdao.net</code> 广场`;
+    } else if (xjLabel && state.auth.user?.tokenExpired) {
+      shareHint.innerHTML = `当前登录账号 <code>${escapeHtml(xjLabel)}</code> 的发帖令牌已过期`;
+    } else if (xjLabel) {
+      shareHint.innerHTML = `当前登录账号 <code>${escapeHtml(xjLabel)}</code> 缺少发帖权限（posts:write）`;
     } else if (semiLabel) {
-      shareHint.innerHTML = `已使用 Semi 身份 <code>${escapeHtml(semiLabel)}</code> · 广场公开发布需同时授权乡建DAO`;
+      shareHint.innerHTML = `已登录 Semi <code>${escapeHtml(semiLabel)}</code> · 公开发布到广场需登录乡建DAO`;
     } else {
-      shareHint.innerHTML = `目标广场：<code>xjdao.net</code> 乡建社区动态流（登录乡建DAO后直接公开发布）`;
+      shareHint.innerHTML = `目标广场：<code>xjdao.net</code> 乡建社区动态流`;
     }
   }
 
-  renderShareAuthNotice();
+  syncShareActionButtons();
 }
 
 function updateHeaderWallet(bump = false) {
@@ -2172,7 +2180,7 @@ function drawStallPoster(stall) {
   );
 }
 
-function saveDraftAndReauthForShare() {
+async function openLoginFromShareDialog() {
   const text = document.getElementById("shareTextInput")?.value || "";
   try {
     sessionStorage.setItem(
@@ -2184,44 +2192,38 @@ function saveDraftAndReauthForShare() {
       })
     );
   } catch {}
-  window.location.href = "/api/auth-login";
+  await closeDialog("shareDialog");
+  renderAuthHeader();
+  openDialog("loginDialog");
 }
 
-function renderShareAuthNotice(customMsg = "") {
-  const box = document.getElementById("shareReauthBox");
-  if (!box) return;
-  const loggedIn = Boolean(state.auth?.loggedIn && state.auth.user);
-  const canPost = Boolean(state.auth?.user?.canPost);
-  const tokenExpired = Boolean(state.auth?.user?.tokenExpired);
+function syncShareActionButtons() {
+  const publishBtn = document.getElementById("confirmShareBtn");
+  const reloginBtn = document.getElementById("shareReloginBtn");
+  const reloginTxt = document.getElementById("shareReloginBtnText");
+  if (!publishBtn || !reloginBtn) return;
 
-  if (!customMsg && loggedIn && canPost) {
-    box.hidden = true;
-    box.innerHTML = "";
+  const loggedIn = Boolean(state.auth?.loggedIn && state.auth.user);
+  const canPost = Boolean(loggedIn && state.auth.user?.canPost);
+  const tokenExpired = Boolean(loggedIn && state.auth.user?.tokenExpired);
+
+  if (canPost) {
+    publishBtn.hidden = false;
+    reloginBtn.hidden = true;
     return;
   }
 
-  let msg = customMsg;
-  let btnText = "登录乡建DAO并公开发布";
-  if (!msg) {
-    if (loggedIn && tokenExpired) {
-      msg = "乡建DAO发帖授权（15 分钟有效）已过期，点下方按钮一键续期，当前文案会自动保留。";
-      btnText = "一键续期乡建DAO授权（保留文案）";
-    } else if (loggedIn && !canPost) {
-      msg = "当前授权缺少发帖权限（posts:write），请在 xjdao.net 开发者应用页确认勾选「发布公开帖子」后重新授权。";
-      btnText = "重新授权乡建DAO发帖权限";
+  publishBtn.hidden = true;
+  reloginBtn.hidden = false;
+  if (reloginTxt) {
+    if (tokenExpired) {
+      reloginTxt.textContent = "令牌已过期，点击重新登录";
+    } else if (loggedIn) {
+      reloginTxt.textContent = "缺少发帖权限，点击重新登录";
     } else {
-      msg = "尚未登录乡建DAO · 登录后可直接公开发布到 xjdao.net 广场（未登录仅存本地预览）。";
+      reloginTxt.textContent = "点击登录后发布到乡建DAO广场";
     }
-  } else if (loggedIn) {
-    btnText = "一键重新授权乡建DAO（保留文案）";
   }
-
-  box.hidden = false;
-  box.innerHTML = `
-    <div>${escapeHtml(msg)}</div>
-    <div><button type="button" class="primary" id="reauthForShareBtn" style="padding:6px 12px;font-size:12.5px;">${escapeHtml(btnText)}</button></div>
-  `;
-  document.getElementById("reauthForShareBtn")?.addEventListener("click", saveDraftAndReauthForShare);
 }
 
 // 纯文字「分享到乡建DAO社区动态」弹窗（支持传入订单对象自动生成购入动态文案）
@@ -2330,7 +2332,6 @@ async function handleConfirmShare() {
       if (res.reason === "token_expired") state.auth.user.tokenExpired = true;
     }
     renderAuthHeader();
-    renderShareAuthNotice(res.error || "乡建DAO发帖授权已过期或缺少权限，请一键重新授权后发布");
     return;
   }
 
@@ -2532,6 +2533,9 @@ function bindGlobalUI() {
   });
 
   document.getElementById("accountBtn").onclick = () => {
+    try {
+      sessionStorage.removeItem("xiangji_pending_share");
+    } catch {}
     renderAuthHeader();
     openDialog("loginDialog");
   };
@@ -2761,6 +2765,7 @@ function bindGlobalUI() {
     document.getElementById("shareCharCount").textContent = `${[...e.target.value].length} / 300`;
   });
   document.getElementById("confirmShareBtn").onclick = handleConfirmShare;
+  document.getElementById("shareReloginBtn")?.addEventListener("click", openLoginFromShareDialog);
 
   document.getElementById("blindBoxBtn").onclick = () => {
     hideMenuPopover();
@@ -2830,9 +2835,7 @@ async function init() {
     openStallDetail(targetStall);
   }
 
-  if (authStatus === "ok") {
-    showToast(`已登录乡建DAO（${getActorName()}）`);
-    window.history.replaceState({}, "", "/");
+  const restorePendingShareDraft = () => {
     try {
       const savedDraftRaw = sessionStorage.getItem("xiangji_pending_share");
       if (savedDraftRaw) {
@@ -2849,10 +2852,17 @@ async function init() {
         }
       }
     } catch {}
+  };
+
+  if (authStatus === "ok") {
+    showToast(`已登录乡建DAO（${getActorName()}）`);
+    window.history.replaceState({}, "", "/");
+    restorePendingShareDraft();
   } else if (semiStatus === "ok") {
     const semiName = state.auth.semiUser?.handle || state.auth.semiUser?.sub || "Semi 伙伴";
     showToast(`已登录 Semi 数字身份（${semiName}）`);
     window.history.replaceState({}, "", "/");
+    restorePendingShareDraft();
   } else if (authError) {
     const missingDesc = missingVars
       ? `（Production 环境未读到 ${missingVars.replace("client_id", "XJDAO_CLIENT_ID").replace("client_secret", "XJDAO_CLIENT_SECRET")}）`

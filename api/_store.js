@@ -381,19 +381,36 @@ function createInitialStore() {
 const globalStore = globalThis.__XIANGJI_STORE__ || createInitialStore();
 globalThis.__XIANGJI_STORE__ = globalStore;
 
-// 可选 Upstash Redis REST 同步（配置环境变量后跨冷启动自动持久化，零 npm 依赖）
-const REDIS_URL = (process.env.UPSTASH_REDIS_REST_URL || "").replace(/\/$/, "");
-const REDIS_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || "";
+// 可选 Upstash Redis / Vercel KV REST 同步（配置环境变量后跨 Serverless 实例持久互通，零 npm 依赖）
 const REDIS_STATE_KEY = "xiangji:v2:state";
-let redisHydrated = false;
+const dirtyPulseIds = new Set();
+
+export function getRedisConfig() {
+  const url = (
+    process.env.UPSTASH_REDIS_REST_URL ||
+    process.env.KV_REST_API_URL ||
+    ""
+  ).replace(/\/$/, "");
+  const token = (
+    process.env.UPSTASH_REDIS_REST_TOKEN ||
+    process.env.KV_REST_API_TOKEN ||
+    ""
+  ).trim();
+  return {
+    url,
+    token,
+    enabled: Boolean(url && token),
+  };
+}
 
 async function redisCmd(command) {
-  if (!REDIS_URL || !REDIS_TOKEN) return null;
+  const { url, token, enabled } = getRedisConfig();
+  if (!enabled) return null;
   try {
-    const resp = await fetch(REDIS_URL, {
+    const resp = await fetch(url, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${REDIS_TOKEN}`,
+        Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify(command),
@@ -408,8 +425,7 @@ async function redisCmd(command) {
 }
 
 export async function ensureHydrated() {
-  if (redisHydrated || !REDIS_URL || !REDIS_TOKEN) return globalStore;
-  redisHydrated = true;
+  if (!getRedisConfig().enabled) return globalStore;
   const raw = await redisCmd(["GET", REDIS_STATE_KEY]);
   if (typeof raw === "string" && raw) {
     try {
@@ -432,6 +448,12 @@ export async function ensureHydrated() {
       if (Array.isArray(parsed.fulfilledTxIds)) {
         globalStore.fulfilledTxIds = new Set(parsed.fulfilledTxIds);
       }
+      if (parsed.hardwarePulses && typeof parsed.hardwarePulses === "object") {
+        globalStore.hardwarePulses = new Map(Object.entries(parsed.hardwarePulses));
+      }
+      if (typeof parsed.updatedAt === "number") {
+        globalStore.updatedAt = parsed.updatedAt;
+      }
     } catch {}
   }
   return globalStore;
@@ -439,7 +461,10 @@ export async function ensureHydrated() {
 
 export async function persistStore() {
   globalStore.updatedAt = Date.now();
-  if (!REDIS_URL || !REDIS_TOKEN) return;
+  if (!getRedisConfig().enabled) {
+    dirtyPulseIds.clear();
+    return;
+  }
   const snapshot = {
     stalls: globalStore.stalls,
     tasks: globalStore.tasks.slice(0, 60),
@@ -447,9 +472,17 @@ export async function persistStore() {
     broadcasts: globalStore.broadcasts.slice(0, 20),
     posts: globalStore.posts.slice(0, 30),
     fulfilledTxIds: [...globalStore.fulfilledTxIds].slice(-200),
+    hardwarePulses: Object.fromEntries(globalStore.hardwarePulses.entries()),
     updatedAt: globalStore.updatedAt,
   };
   await redisCmd(["SET", REDIS_STATE_KEY, JSON.stringify(snapshot)]);
+  for (const stallId of dirtyPulseIds) {
+    const pulse = globalStore.hardwarePulses.get(stallId);
+    if (pulse) {
+      await redisCmd(["SET", `xiangji:v2:pulse:${stallId}`, JSON.stringify(pulse)]);
+    }
+  }
+  dirtyPulseIds.clear();
 }
 
 // 脱敏输出给前端：绝不暴露摊主私有 _paymentKey
@@ -744,6 +777,7 @@ export function recordHardwareWave(stallId, boost = 1.5) {
     event: "wave",
     speech: "",
   });
+  dirtyPulseIds.add(stall.id);
 
   return { stall, heat: stall.heat };
 }
@@ -827,6 +861,7 @@ export function triggerHardwarePulse(stallId, meta = {}) {
     event: meta.event || "like",
     speech: meta.speech ?? "有人给我们点赞啦",
   });
+  dirtyPulseIds.add(stallId);
 }
 
 export function consumeHardwarePulse(stallId, peekOnly = false) {
@@ -846,4 +881,34 @@ export function consumeHardwarePulse(stallId, peekOnly = false) {
     globalStore.hardwarePulses.set(stallId, { ...pulse, lit: false });
   }
   return result;
+}
+
+export async function consumeHardwarePulseAsync(stallId, peekOnly = false) {
+  if (!getRedisConfig().enabled) {
+    return consumeHardwarePulse(stallId, peekOnly);
+  }
+  const pulseKey = `xiangji:v2:pulse:${stallId}`;
+  const raw = await redisCmd(["GET", pulseKey]);
+  if (typeof raw !== "string" || !raw) {
+    return { trigger: false, event: "idle", speech: "", count: 0, lastLitAt: null };
+  }
+  try {
+    const pulse = JSON.parse(raw);
+    globalStore.hardwarePulses.set(stallId, pulse);
+    const result = {
+      trigger: Boolean(pulse.lit),
+      event: pulse.event || "like",
+      speech: pulse.speech || "",
+      count: pulse.count || 0,
+      lastLitAt: pulse.lastLitAt || null,
+    };
+    if (pulse.lit && !peekOnly) {
+      const consumed = { ...pulse, lit: false };
+      globalStore.hardwarePulses.set(stallId, consumed);
+      await redisCmd(["SET", pulseKey, JSON.stringify(consumed)]);
+    }
+    return result;
+  } catch {
+    return { trigger: false, event: "idle", speech: "", count: 0, lastLitAt: null };
+  }
 }

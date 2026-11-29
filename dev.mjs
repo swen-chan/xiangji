@@ -57,6 +57,8 @@ function enhanceRes(res) {
   return res;
 }
 
+const HOST = process.env.HOST || "0.0.0.0";
+
 createServer(async (req, res) => {
   try {
     const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
@@ -98,6 +100,6 @@ createServer(async (req, res) => {
     res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ error: err?.message || "Internal server error" }));
   }
-}).listen(PORT, "127.0.0.1", () => {
-  console.log(`乡集 (xiangji) 本地开发服务已启动: http://127.0.0.1:${PORT}`);
+}).listen(PORT, HOST, () => {
+  console.log(`乡集 (xiangji) 本地开发服务已启动: http://127.0.0.1:${PORT} (listening on ${HOST})`);
 });

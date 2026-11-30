@@ -133,6 +133,7 @@ function getActorName() {
 
 let mapRenderer = null;
 const VOICE_FEEDBACK_DURATION_MS = 8000;
+const OFFLINE_HEAT_FEEDBACK_WINDOW_MS = 20000;
 const pendingRice = new Set();
 let voiceFeedbackTimer = null;
 let pendingPhotoDataUrl = "";
@@ -2941,7 +2942,7 @@ function applyServerSnapshot(data, isInitial = false) {
     const alreadySeen = state.seenOfflineFlowIds.has(flow.id);
     state.seenOfflineFlowIds.add(flow.id);
     const age = serverNow - Number(flow.createdAt);
-    if (canAnimate && !alreadySeen && age >= 0 && age < 10000) {
+    if (canAnimate && !alreadySeen && age >= 0 && age < OFFLINE_HEAT_FEEDBACK_WINDOW_MS) {
       freshOfflineStalls.add(flow.fromStallId);
     }
   }

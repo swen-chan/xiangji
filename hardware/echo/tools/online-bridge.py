@@ -21,12 +21,15 @@ import serial
 SERVER_STALL = "stall-mx2l7wiz-9fn"
 DEVICE_STALL = "stall-mushroom"
 URL = "https://xiangjizhi.vercel.app/api/hardware-pulse?stall_id=" + SERVER_STALL
+BRIDGE_VERSION = "0.6.3"
 REMOTE_EVENTS = frozenset(("online_like", "like"))
 LOCAL_ACK_EVENTS = frozenset(("offline_like", "wave"))
-HTTP_TIMEOUT = 4
+HTTP_TIMEOUT = 12
 POLL_SECONDS = 2
 ACK_SECONDS = 2
 ACK_ATTEMPTS = 3  # Three total sends, always the same ID.
+LOCAL_POST_ATTEMPTS = 3  # Same event_id; server-side idempotency prevents double heat.
+LOCAL_RETRY_SECONDS = (0.6, 1.4)
 PRINT_LOCK = threading.Lock()
 
 
@@ -155,7 +158,7 @@ class Bridge:
     def request(self, method, payload=None):
         self.check()
         body = None if payload is None else json.dumps(payload, allow_nan=False).encode("utf-8")
-        headers = {"Accept": "application/json", "User-Agent": "xiangji-echo-usb/0.6.1"}
+        headers = {"Accept": "application/json", "User-Agent": "xiangji-echo-usb/" + BRIDGE_VERSION}
         if body is not None:
             headers["Content-Type"] = "application/json"
         request = urllib.request.Request(URL, data=body, headers=headers, method=method)
@@ -248,7 +251,7 @@ class Bridge:
             return
         if event_id in self.attempted_local:
             return
-        # Mark BEFORE the network call. Timeout/bad ACK never causes replay.
+        # Prevent queue re-entry; bounded retries below reuse this same event_id.
         self.attempted_local.add(event_id)
         # The board still emits its historical local "wave" type, while the
         # public protocol uses the canonical offline_like event.
@@ -256,31 +259,41 @@ class Bridge:
                    "stallId": SERVER_STALL,
                    "event_id": event_id, "event_type": event_type, "timestamp": timestamp}
         ack = {"bridge_ack": event_id, "ok": False}
-        try:
-            data = self.request("POST", payload)
-            valid = (data.get("ok") is True and data.get("stallId") == SERVER_STALL and
-                     isinstance(data.get("event"), str) and
-                     data.get("event") in LOCAL_ACK_EVENTS and
-                     ("event_id" not in data or data["event_id"] == event_id))
-            if not valid:
-                raise HttpError("POST acknowledgement validation failed")
-            ack["ok"] = True
-            heat = data.get("heat")
-            if type(heat) in (int, float) and math.isfinite(heat):
-                ack["heat"] = heat
-            log(f"[bridge_post] id={event_id} accepted=1 stall={SERVER_STALL} "
-                f"event={data['event']} heat={ack.get('heat')} "
-                f"latency_ms={max(0, int(time.time() * 1000) - timestamp)}; no remote event generated")
-            self.status(True)
-        except HttpError as exc:
-            outcome = "rejected" if exc.status and 400 <= exc.status < 500 and exc.status != 408 else "unknown"
-            log(f"[bridge_post] id={event_id} accepted=0 outcome={outcome} retry=0 error={exc}")
-            self.status(False)
-        self.send(ack)  # ACK reporting is separate from the single POST attempt.
+        for attempt in range(1, LOCAL_POST_ATTEMPTS + 1):
+            try:
+                data = self.request("POST", payload)
+                valid = (data.get("ok") is True and data.get("stallId") == SERVER_STALL and
+                         isinstance(data.get("event"), str) and
+                         data.get("event") in LOCAL_ACK_EVENTS and
+                         data.get("event_id") == event_id)
+                if not valid:
+                    raise HttpError("POST acknowledgement validation failed")
+                ack["ok"] = True
+                heat = data.get("heat")
+                if type(heat) in (int, float) and math.isfinite(heat):
+                    ack["heat"] = heat
+                log(f"[bridge_post] id={event_id} accepted=1 stall={SERVER_STALL} "
+                    f"event={data['event']} duplicate={int(bool(data.get('duplicate')))} "
+                    f"heat={ack.get('heat')} attempt={attempt}/{LOCAL_POST_ATTEMPTS} "
+                    f"latency_ms={max(0, int(time.time() * 1000) - timestamp)}; no remote event generated")
+                self.status(True)
+                break
+            except HttpError as exc:
+                retryable = (exc.status is None or exc.status in (408, 425, 429) or
+                             (exc.status is not None and exc.status >= 500))
+                will_retry = retryable and attempt < LOCAL_POST_ATTEMPTS
+                outcome = "unknown" if retryable else "rejected"
+                log(f"[bridge_post] id={event_id} accepted=0 outcome={outcome} "
+                    f"retry={int(will_retry)} attempt={attempt}/{LOCAL_POST_ATTEMPTS} error={exc}")
+                if not will_retry:
+                    self.status(False)
+                    break
+                time.sleep(LOCAL_RETRY_SECONDS[min(attempt - 1, len(LOCAL_RETRY_SECONDS) - 1)])
+        self.send(ack)  # The board only marks synchronized after a confirmed server response.
 
     def run(self):
         try:
-            log(f"[binding] server_stall={SERVER_STALL} device_stall={DEVICE_STALL} "
+            log(f"[binding] bridge_version={BRIDGE_VERSION} server_stall={SERVER_STALL} device_stall={DEVICE_STALL} "
                 f"port={self.port_name}; computer Internet + USB, firmware unchanged")
             self.port = serial.Serial(port=None, baudrate=115200, timeout=0.1, write_timeout=1)
             self.port.dtr = False

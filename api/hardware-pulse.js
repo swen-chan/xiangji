@@ -33,19 +33,36 @@ export default async function handler(req, res) {
     const event = String(body.event || req.query?.event || "wave").trim();
     if (["offline_like", "offline_rice", "wave"].includes(event)) {
       const canonicalEvent = event === "offline_rice" ? "offline_rice" : "offline_like";
+      const eventId = String(body.event_id || body.eventId || "").trim();
+      if (eventId && !/^[A-Za-z0-9._:-]{1,96}$/.test(eventId)) {
+        return res.status(400).json({ error: "event_id 格式无效" });
+      }
       const result = recordOfflineInteraction(
         stallId,
         canonicalEvent,
-        body.boost ?? req.query?.boost
+        body.boost ?? req.query?.boost,
+        eventId
       );
       if (!result) {
         return res.status(404).json({ error: "未找到对应摊位" });
       }
-      await persistStore();
+      if (result.conflict) {
+        return res.status(409).json({ error: "event_id 已被其他摊位或事件使用" });
+      }
+      const persistence = await persistStore();
+      if (!persistence.stateSaved) {
+        return res.status(503).json({
+          error: "热度暂未确认写入，请使用相同 event_id 重试",
+          retryable: true,
+          event_id: eventId || null,
+        });
+      }
       return res.status(200).json({
         ok: true,
         stallId,
         event: result.event,
+        event_id: result.eventId || null,
+        duplicate: Boolean(result.duplicate),
         heat: result.heat,
         boost: result.boost,
         message:
@@ -68,7 +85,10 @@ export default async function handler(req, res) {
 
     const speech = String(body.speech || "有人给我们点赞啦").trim().slice(0, 60);
     triggerHardwarePulse(stallId, { event: "online_like", speech });
-    await persistStore();
+    const persistence = await persistStore();
+    if (!persistence.stateSaved || !persistence.pulsesSaved) {
+      return res.status(503).json({ error: "点赞语音暂未确认写入，请稍后重试", retryable: true });
+    }
     return res.status(200).json({
       ok: true,
       stallId,

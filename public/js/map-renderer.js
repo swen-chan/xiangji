@@ -6,6 +6,8 @@
 
 import { ico, resolveStallIconName } from "./icons.js";
 
+const HARDWARE_DEMO_STALL_ID = "stall-mx2l7wiz-9fn";
+
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
 }
@@ -543,6 +545,7 @@ export class NationalMapRenderer {
       const isHot = eff >= 10;
       const isFading = eff < 4.5;
       const isSelected = this.selectedId === s.id;
+      const showHeatValue = isSelected || s.id === HARDWARE_DEMO_STALL_ID;
       const isOwned = Boolean(this.ownedMerchantId && this.ownedMerchantId === s.id);
       const voiceActive = Boolean(this.pulses?.[s.id]?.active);
       const flameScale = clamp(0.45 + eff * 0.055, 0.45, 1.38).toFixed(2);
@@ -555,6 +558,7 @@ export class NationalMapRenderer {
         "stall-pin",
         isHot ? "hot" : isFading ? "fading" : "warm",
         isSelected ? "selected" : "",
+        showHeatValue ? "show-heat-value" : "",
         isOwned ? "is-owned" : "",
         voiceActive ? "voice-active" : "",
       ]
@@ -566,16 +570,17 @@ export class NationalMapRenderer {
         iconSize: [0, 0],
         iconAnchor: [0, 0],
         html: `
-          <button type="button" class="${cls}" aria-label="${escapeHtml(s.name)}">
+          <button type="button" class="${cls}" aria-label="${escapeHtml(s.name)}，热度 ${eff.toFixed(1)}">
             <div class="stall-marker ${thumbSrc ? "has-photo" : ""}">
               <span class="stall-marker-icon">${markerMedia}</span>
-              <span class="heat-flame" data-heat="${eff.toFixed(1)}">
+              <span class="heat-flame" aria-hidden="true">
                 <span class="heat-flame-scale" style="transform:scale(${flameScale})">
                   <svg viewBox="0 0 24 28" aria-hidden="true">
                     <path class="flame-outer" d="M12.6 1.8C13.2 6.2 19.8 9.3 19.8 16.4C19.8 21.4 16.2 25.4 11.8 25.4C7.2 25.4 4.2 21.6 4.2 17.1C4.2 13.5 6.3 10.6 7.8 8.9C7.5 11.1 8.6 12.4 9.7 12.6C8.8 9.2 10.3 4.8 12.6 1.8Z"/>
                     <path class="flame-inner" d="M12.1 11.4C13.2 13.7 15.6 15.2 15.6 18.5C15.6 21.1 13.9 23.1 11.8 23.1C9.7 23.1 8.2 21.3 8.2 19.0C8.2 16.8 9.9 14.7 12.1 11.4Z"/>
                   </svg>
                 </span>
+                <span class="heat-flame-value tabular">${eff.toFixed(1)}</span>
               </span>
               ${isOwned ? `<span class="owned-dot" title="我的入驻商户"></span>` : ""}
               ${s.walletMode === "vendor_direct" ? `<span class="wallet-dot" title="已直连个人 xjdao 钱包"></span>` : ""}

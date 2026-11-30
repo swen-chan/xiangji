@@ -542,7 +542,7 @@ export async function persistStore() {
   globalStore.updatedAt = Date.now();
   if (!getRedisConfig().enabled) {
     dirtyPulseIds.clear();
-    return;
+    return { stateSaved: true, pulsesSaved: true };
   }
 
   const heatOverrides = {};
@@ -582,14 +582,24 @@ export async function persistStore() {
     updatedAt: globalStore.updatedAt,
   };
 
-  await redisCmd(["SET", REDIS_STATE_KEY, JSON.stringify(snapshot)]);
+  const stateSaved = (await redisCmd(["SET", REDIS_STATE_KEY, JSON.stringify(snapshot)])) === "OK";
+  if (!stateSaved) {
+    return { stateSaved: false, pulsesSaved: false };
+  }
+
+  let pulsesSaved = true;
+  const savedPulseIds = [];
   for (const stallId of dirtyPulseIds) {
     const pulse = globalStore.hardwarePulses.get(stallId);
     if (pulse) {
-      await redisCmd(["SET", `xiangji:v2:pulse:${stallId}`, JSON.stringify(pulse)]);
+      const saved =
+        (await redisCmd(["SET", `xiangji:v2:pulse:${stallId}`, JSON.stringify(pulse)])) === "OK";
+      pulsesSaved = pulsesSaved && saved;
+      if (saved) savedPulseIds.push(stallId);
     }
   }
-  dirtyPulseIds.clear();
+  for (const stallId of savedPulseIds) dirtyPulseIds.delete(stallId);
+  return { stateSaved: true, pulsesSaved };
 }
 
 // 从 HttpOnly 加密 Cookie 读取当前请求者的真实登录身份（乡建DAO 优先，兼容 Semi）
@@ -1044,12 +1054,29 @@ export function unlikeStallRecord(stallId) {
   return { stall };
 }
 
-export function recordOfflineInteraction(stallId, event = "offline_like", boost) {
+export function recordOfflineInteraction(stallId, event = "offline_like", boost, eventId = "") {
   const stall = findRawStall(stallId);
   if (!stall) return null;
 
   const isRice = event === "offline_rice";
   const canonicalEvent = isRice ? "offline_rice" : "offline_like";
+  const normalizedEventId = String(eventId || "").trim().slice(0, 96);
+  const existing = normalizedEventId
+    ? globalStore.flows.find((flow) => flow.hardwareEventId === normalizedEventId)
+    : null;
+  if (existing) {
+    if (existing.fromStallId !== stallId || existing.type !== canonicalEvent) {
+      return { conflict: true, eventId: normalizedEventId };
+    }
+    return {
+      stall,
+      heat: Number(stall.heat),
+      event: canonicalEvent,
+      boost: Number(existing.heatBoost) || 0,
+      eventId: normalizedEventId,
+      duplicate: true,
+    };
+  }
   const defaultBoost = isRice ? 2.5 : 1;
   const delta = Math.max(0.5, Math.min(10, Number(boost) || defaultBoost));
   stall.heat = +(Number(stall.heat || 8) + delta).toFixed(1);
@@ -1065,10 +1092,19 @@ export function recordOfflineInteraction(stallId, event = "offline_like", boost)
       : "线下「我的喜欢」，线上热度同步上升",
     rice: isRice ? 1 : 0,
     type: canonicalEvent,
+    hardwareEventId: normalizedEventId || undefined,
+    heatBoost: delta,
     createdAt: Date.now(),
   });
 
-  return { stall, heat: stall.heat, event: canonicalEvent, boost: delta };
+  return {
+    stall,
+    heat: stall.heat,
+    event: canonicalEvent,
+    boost: delta,
+    eventId: normalizedEventId,
+    duplicate: false,
+  };
 }
 
 export function recordHardwareWave(stallId, boost = 1) {

@@ -96,7 +96,7 @@ body {
 .count-badge,
 .menu-item-meta,
 .goods-price-val,
-.heat-flame::after {
+.heat-flame-value {
   font-variant-numeric: tabular-nums;
 }
 
@@ -1172,18 +1172,15 @@ button.soft-gold:hover {
   }
 }
 
-/* 右上角矢量小火苗（默认以尺寸区分热度，悬浮显示精确小数如 9.8） */
+/* 右上角小火苗；硬件体验摊与当前选中摊常显精确热度 */
 .heat-flame {
   position: absolute;
   top: -9px;
   right: -8px;
   width: 19px;
   height: 21px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: auto;
-  cursor: pointer;
+  display: block;
+  pointer-events: none;
   z-index: 4;
 }
 
@@ -1197,30 +1194,31 @@ button.soft-gold:hover {
   transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s ease;
 }
 
-.heat-flame::after {
-  content: attr(data-heat);
+.heat-flame-value {
   position: absolute;
-  bottom: calc(100% + 4px);
-  left: 50%;
-  transform: translateX(-50%) translateY(2px);
-  background: var(--ink);
-  color: #fffaf0;
+  top: 50%;
+  left: calc(100% + 7px);
+  transform: translateY(-50%);
+  min-width: 22px;
+  padding: 2px 3px 1px;
+  border: 1px solid rgba(112, 67, 35, 0.32);
+  border-radius: 2px;
+  background: #fff8e8;
+  color: #59351f;
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 700;
   line-height: 1;
-  padding: 4px 7px;
-  border-radius: 6px;
+  text-align: center;
   white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(70, 42, 24, 0.16);
   opacity: 0;
-  pointer-events: none;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.22);
-  transition: opacity 0.1s ease, transform 0.1s ease;
+  transition: opacity 0.12s ease;
 }
 
-.heat-flame:hover::after {
+.stall-pin.show-heat-value .heat-flame-value,
+.stall-pin:is(:hover, :focus-visible) .heat-flame-value {
   opacity: 1;
-  transform: translateX(-50%) translateY(0);
 }
 
 .heat-flame svg {
@@ -2790,6 +2788,11 @@ code {
   .heat-flame-scale {
     width: 15px;
     height: 17px;
+  }
+  .heat-flame-value {
+    min-width: 19px;
+    padding-inline: 2px;
+    font-size: 10px;
   }
   .stall-label {
     font-size: 9.5px;

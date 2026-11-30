@@ -3,7 +3,7 @@
   "version": "2.2.0",
   "private": true,
   "type": "module",
-  "description": "乡集 - 大理乡建市集活地图、稻米互助与线上线下双向互动",
+  "description": "乡集 - 全国乡建节点与在地商户热力活地图、稻米互助与线上线下双向互动",
   "scripts": {
     "dev": "node dev.mjs"
   }

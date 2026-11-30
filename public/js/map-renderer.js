@@ -1,4 +1,4 @@
-// 乡集 · 全国 30 乡建节点与商户资产热力活地图引擎（Leaflet 1.9.4 + Esri World Topo 实时矢量瓦片 + Canvas 热力/粒子层）
+// 乡集 · 全国 30 乡建节点与商户资产热力活地图引擎（Leaflet 1.9.4 + 高德 Retina 中文栅格瓦片 + Canvas 热力/粒子层）
 // 三级平滑下钻：
 //   1. national（全国热力总览）：同城多节点自动聚合（如北京 9 节点、福建 7 节点、粤港澳 3 节点），节点热度 = 旗下商户实时热度之和
 //   2. cluster（同城多节点展开）：点击聚合气泡，地图平滑缩进至该城市/区域，展开显示每一个真实官方节点泡泡
@@ -10,7 +10,7 @@ function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
 }
 
-// WGS-84 → GCJ-02 坐标对齐（匹配高德中文高清矢量底图，国内实测米级精度，数据库仍统一存标准 WGS-84）
+// WGS-84 → GCJ-02 坐标对齐（匹配高德 Retina 中文栅格底图，数据库仍统一存标准 WGS-84）
 function wgs84ToGcj02(lat, lng) {
   const numLat = Number(lat);
   const numLng = Number(lng);
@@ -119,7 +119,7 @@ export class NationalMapRenderer {
 
     this.map.attributionControl.setPrefix("");
 
-    // 高德 Retina 中文高清矢量底图（覆盖全国至街道级 z=3~18，彻底杜绝国外图源放大后出现 "Map data not yet available" 灰块）
+    // 高德 Retina 中文栅格底图（覆盖全国至街道级 z=3~18）
     L.tileLayer(
       "https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=2&style=8&x={x}&y={y}&z={z}",
       {

@@ -1,91 +1,182 @@
-# 乡集 (xiangji) · 大理乡建市集活地图
+<p align="center">
+  <img src="./public/art/xiangji-logo.png" width="112" height="112" alt="乡集标志" />
+</p>
 
-> **以图记乡，以米连人** —— 面向乡建DAO与去中心化线下互助社区经济的大理市集活地图。
+<h1 align="center">乡集</h1>
 
-2026-11-30 DEMO：<https://xiangjizhi.vercel.app/?stall=stall-mx2l7wiz-9fn>。本轮新增现场热度大火焰、盲盒选择动效及小蘑菇硬件源码/录音。提交与验收边界见 [SUBMISSION.md](./SUBMISSION.md)，硬件运行见 [hardware/echo/README.md](./hardware/echo/README.md)。
+<p align="center"><strong>以图记乡，以米连人</strong></p>
 
-《乡集》把一次线下大集中的摊位、风物、互助与交易关系带到线上：游客可以在正北向的大理区域底图上逛摊，摊主可以扫码入驻，乡建伙伴可以用稻米下单、发布社区动态，并让线上与现场互动双向同步。
+<p align="center">
+  一张连接全国乡建节点、在地风物与互助关系的活地图。<br />
+  让散集之后的人仍能找到彼此，也让远方的支持被现场听见。
+</p>
 
-## 当前项目数据
+<p align="center">
+  <a href="https://xiangjizhi.vercel.app"><strong>打开乡集</strong></a>
+  ·
+  <a href="https://xiangjizhi.vercel.app/?stall=stall-mx2l7wiz-9fn">体验硬件联动摊位</a>
+  ·
+  <a href="./SUBMISSION.md">查看黑客松提交说明</a>
+</p>
 
-- **10 个默认摊位**，使用 A01—C03 现场展位编号叠加在正北向大理底图上；另保留 2 个空闲入驻展位。摊位图标表达活动展位层，并非导航坐标。
-- **22 件在售风物**，覆盖生态农产、美食饮品与手作器物。
-- 默认内容包含真实摊位或商品照片、来源乡建节点、商品规格、稻米价格、摊主故事与互助任务。
+---
 
-## 核心能力
+## 为什么做乡集
 
-1. **真实大理底图上的市集活地图**
-   - 使用大理区域真实底图提供方位参照，不再以手绘地形代替地图；底图裁切与摊位覆盖层共用同一坐标投影。
-   - 在底图上叠加摊位、互助路线、热度火苗、稻米粒子和缘分盲盒等现有互动效果。
-   - 摊位热度会随着线上点赞、稻米支持和现场互动实时变化。
+线下大集只有几天，但摊主、风物和刚建立起来的信任不该随散场一起消失。
 
-2. **摊位浏览、风物下单与收件信息管理**
-   - 游客可以查看摊位故事和在售风物，选择数量后使用稻米下单。
-   - 「设置 → 收件信息管理」支持保存多个收件人、手机号和地址，新增、编辑、删除并设置默认项。
-   - 下单时可以直接选择已保存的收件信息并自动填入，也可以为本次订单临时修改；旧版保存的上一次收件信息会自动兼容。
+《乡集》把乡建网络放回真实地图：人们可以沿着全国节点找到一间摊位，认识主理人、购买风物、响应互助任务；现场的一次喜欢也能回到线上，远方的一次支持则能被线下硬件播报。地图不是终点，而是下一次连接的入口。
 
-3. **扫码入驻与摊主个人钱包**
-   - 「摊主入驻」生成公网 HTTPS 二维码，手机扫码进入独立表单（`/?mode=onboard`）。
-   - 摊主可以录入风物、商品、照片、来源节点与第一条互助任务，并生成带摊位二维码的风物海报。
-   - 摊主可绑定个人 `https://xjdao.net` 收款密钥；顾客的稻米订单由该摊主钱包直接收取。未绑定时才使用部署环境配置的兜底收款应用。
+## 30 秒看懂现在的 DEMO
 
-4. **双数字身份与乡建社区分享**
-   - 支持乡建DAO OAuth 2.0 + PKCE 登录，并在授权后直接发布社区动态。
-   - 支持 Semi OAuth 2.0 + PKCE 登录；当前线上部署已完成 Semi 配置。
-   - OAuth token 与支付密钥仅保存在服务端，不在浏览器响应中暴露。
+| 进入乡集后 | 可以完成什么 |
+| --- | --- |
+| 浏览全国地图 | 从 30 个乡建DAO官方节点逐级进入节点与商户，查看热度、路线和在地信息 |
+| 发现一间商户 | 阅读故事、查看风物，也可通过缘分盲盒从节点继续抽取商户 |
+| 下单或互助 | 使用体验稻米选购风物；管理多条收件信息；接取线上远程或线下在地任务 |
+| 建立数字身份 | 使用乡建DAO或 Semi 登录；已入驻商户可发布任务并确认完成 |
+| 连接线上与现场 | 线上点赞触发线下语音；硬件回传“我的喜欢”，经服务端核验的 1 稻米支付则直接增加线上热度 |
 
-5. **双向现场联动（小蘑菇与热度）**
-   - **线上 → 线下**：游客体验点赞后，小蘑菇显示大爱心、亮灯并播放用户录制的感谢支持语音。
-   - **线下 → 线上**：手掌靠近感应区后，硬件通过 USB 与电脑上传现场事件，摊位增加热度并出现大火焰；线下不发送稻米，也不表示评分或客流。
-   - 触摸蘑菇会按入土里、弹回并播放音效；空闲轮播 3 段招呼录音。真实支付与任务结算另行验收。
+当前地图载入 **30 个官方节点、301 个示范商户、601 件示范商品**。商户和商品用于完整演示全国地图、交易与互助流程，并不代表已有 301 家真实商户入驻；详见下方[数据与演示边界](#数据与演示边界)。
 
-6. **原生 Web 与轻量部署**
-   - 原生 HTML、CSS、ES Modules、Canvas 2D 与 Vercel Node.js Serverless。
-   - 使用原生 `<dialog>`、Popover、Container Queries 等平台能力；运行时零 npm 依赖。
-   - 配置 Upstash Redis 后，摊位、互助任务、订单状态与硬件消息可跨 Serverless 实例同步。
+## 一次完整的赶集路径
 
-## 本地启动
+1. **从全国走进一处节点**
+   高德 Retina 中文地图提供真实方位参照；地图按全国、城市集群、单节点三级下钻，并在 WGS-84 数据与高德 GCJ-02 底图之间完成前端坐标转换。
 
-需要 Node.js 18+，无需安装第三方运行时依赖：
+2. **找到值得认识的人与风物**
+   商户详情展示故事、地址、联系电话和商品。热度火焰、稻米粒子、互助路线与两段式缘分盲盒叠加在地图之上，但不遮蔽真实地理关系。
+
+3. **下单后仍然保持联系**
+   「设置 → 收件信息管理」可以新增、编辑、删除多条地址并设为默认项；下单时直接选用，也可只为本次临时修改。旧版保存的最后一次收件信息会自动兼容。
+
+4. **让互助有明确的责任边界**
+   普通成员可以接取任务；只有已入驻商户能够发布任务，且任务完成必须由发布该任务的所属商户确认。任务同时区分「线上远程」与「线下在地」。
+
+## 线上与线下，怎样彼此回应
+
+乡集当前保留两条清晰的联动链路，不把互动包装成评分，也不把体验动作描述成真实交易完成。
+
+```text
+线上点赞 ───────────────→ 线下硬件语音提示“有人给我们点赞了”
+
+线下“我的喜欢” ─┐
+                  ├────→ 线上商户热度增加 + 地图反馈
+线下扫码支付 1 稻米 ─┘
+```
+
+本轮实机绑定的是「乡集·回响体验摊」：
+
+- 线上摊位 ID：`stall-mx2l7wiz-9fn`
+- 伙伴小蘑菇 ESP32 通过 USB 桥接程序与线上接口通信
+- 协议、接线和运行方式见 [`hardware/echo/README.md`](./hardware/echo/README.md)
+- 服务端接口与联调命令见 [`HARDWARE_HANDOFF.md`](./HARDWARE_HANDOFF.md)
+
+## 已实现能力
+
+### 全国活地图
+
+- 30 个乡建DAO官方节点，支持城市集群与节点三级下钻
+- 301 个示范商户，具备地址、联系电话、商品与地图坐标
+- 高德 Retina 中文栅格底图，全国地址检索与节点内定位
+- 热度火焰、稻米反馈、互助路线、盲盒抽取与聚合展示
+
+### 身份、商户与互助
+
+- 乡建DAO OAuth 2.0 + PKCE 登录，可授权发布社区动态
+- Semi OAuth 2.0 + PKCE 登录，当前线上环境已完成配置
+- 游客视图与商户管理能力分离；仅已入驻商户显示商户身份
+- 商户扫码入驻、录入商品与故事、生成摊位海报
+- 服务端任务权限校验、进行中状态与商户确认完成
+
+### 下单与收件信息
+
+- 风物选择、数量调整、体验稻米订单与测试环境收银台
+- 多地址簿、默认收件信息与单次临时修改
+- 订单支付上下文封装、回跳查单与幂等交付
+- 商户收款信息保存在服务端，公开状态仅返回脱敏后的钱包模式
+
+### 轻量工程
+
+- 原生 HTML、CSS、ES Modules 与 Canvas 2D
+- Leaflet 1.9.4 已本地化，浏览器运行时零 npm 依赖
+- Vercel Node.js Serverless + Upstash Redis
+- 原生 `<dialog>`、Popover、Container Queries 与 View Transitions 渐进增强
+
+## 系统关系
+
+```mermaid
+flowchart LR
+    visitor[游客与乡建伙伴] --> web[乡集 Web]
+    merchant[入驻商户] --> web
+    web --> api[Vercel Serverless API]
+    api <--> redis[(Upstash Redis)]
+    api <--> xjdao[乡建DAO OAuth / 稻米]
+    api <--> semi[Semi OAuth]
+    api <--> bridge[电脑 USB 桥接]
+    bridge <--> esp32[小蘑菇 ESP32]
+```
+
+地图与 Redis 中统一保存标准 WGS-84 坐标；只有在高德地图渲染时，浏览器才转换为 GCJ-02，避免坐标被重复偏移。
+
+## 数据与演示边界
+
+为了让评委和协作者准确理解当前完成度，仓库刻意区分「已实现流程」与「真实运营结果」。
+
+- **30 个节点**来自乡建DAO官方节点资料；地图以这些节点建立全国探索结构。
+- **301 个商户与 601 件商品**主要是依节点生成的示范内容，用于验证检索、地图密度、下单和互助流程；不宣称为 301 家真实签约或真实入驻商户。
+- 高德底图与商户坐标用于提供可信方位和演示导航关系，不替代专业导航或线下门牌核验。
+- 线上部署连接 `xjdao.net` 测试环境；体验稻米、真实支付、硬件互动和任务结算是不同验收链路，不互相冒充结果。
+- 硬件现场反馈需要 ESP32、电脑和 USB 桥接程序在线；单独浏览网页不代表实体设备已连接。
+- 现场互动只表达自愿的喜欢与支持，不推断评分、客流或用户偏好。
+
+## 本地运行
+
+需要 Node.js 18+。项目没有第三方 npm 运行时依赖，无需安装依赖即可启动：
 
 ```bash
+cd /path/to/xiangji
 node dev.mjs
 ```
 
-浏览器访问 `http://127.0.0.1:3000`。
+打开 <http://127.0.0.1:3000>。
 
-- 摊主入驻表单：`http://127.0.0.1:3000/?mode=onboard`
-- 供现场手机扫描的二维码始终使用 `PUBLIC_SITE_URL` 指定的公网 HTTPS 地址，不使用本地地址。
+- 摊主入驻表单：<http://127.0.0.1:3000/?mode=onboard>
+- 环境变量示例：[`.env.example`](./.env.example)
+- 供手机扫描的二维码始终使用 `PUBLIC_SITE_URL` 指定的公网 HTTPS 地址，不输出本地地址
 
-## Vercel 与测试站配置
+## 部署配置
+
+当前公开地址：<https://xiangjizhi.vercel.app>
 
 1. 将仓库导入 Vercel。
-2. 在 `https://xjdao.net` 的「我的 → 积分支付应用」登记应用，返回地址填写：
-   - `https://你的公网域名/rice/return`
-3. 参考 [`.env.example`](./.env.example) 配置 Rice、乡建DAO OAuth、Semi OAuth、Cookie 加密种子和 Upstash Redis。
-4. 现场付款测试必须使用不同账号分别作为收款方与付款方，测试站不允许自己付款给自己。
+2. 依据 [`.env.example`](./.env.example) 配置乡建DAO OAuth、Semi OAuth、Rice、Cookie 加密种子和 Upstash Redis。
+3. 在 `https://xjdao.net` 的「我的 → 积分支付应用」登记应用，回调地址填写 `https://你的公网域名/rice/return`。
+4. 支付测试使用不同账号分别作为收款方与付款方；测试环境不允许自己向自己付款。
 
-本轮已验证演示地址为 `https://xiangjizhi.vercel.app`。代码中的历史默认域名可通过 `PUBLIC_SITE_URL` 覆盖。
+代码优先使用 `PUBLIC_SITE_URL`，未配置时再依据请求 Host；生产环境默认回退到 `https://xiangjizhi.vercel.app`。
 
-## 硬件联动接口
-
-完整协议、自测命令和 ESP32 示例见 [`HARDWARE_HANDOFF.md`](./HARDWARE_HANDOFF.md)。
-
-- 获取并消费待播报语音：`GET /api/hardware-pulse?stall_id=stall-puhan`
-- 只读查看待播报状态：`GET /api/hardware-pulse?stall_id=stall-puhan&peek=1`
-- 模拟线上点赞语音：`POST /api/hardware-pulse?stall_id=stall-puhan&event=online_like`
-- 回传线下「我的喜欢」：`POST /api/hardware-pulse?stall_id=stall-puhan&event=offline_like`
-- 回传线下扫码支付 1 稻米：`POST /api/hardware-pulse?stall_id=stall-puhan&event=offline_rice`
-
-## 主要目录
+## 目录
 
 ```text
-public/                 原生 Web 前端、地图渲染与图片资源
-api/                    Vercel Serverless API
-api/_store.js           默认摊位、商品与共享状态
-api/payment-create.js   Rice 支付意图创建
-api/rice-return.js      支付回跳查单与幂等交付
-api/hardware-pulse.js   线上语音与线下热度双向接口
-hardware/echo/         小蘑菇固件、USB 桥接、用户录音与图像源素材
-HARDWARE_HANDOFF.md     现场硬件联调协议
+public/                  原生 Web 前端、地图渲染与静态资源
+public/vendor/leaflet/   本地化 Leaflet 运行时
+api/                     Vercel Serverless API
+api/_nodes.js            官方节点与示范商户数据
+api/_store.js            Redis 状态、任务、订单与硬件消息
+api/geocode.js           全国地址检索与坐标归一
+api/hardware-pulse.js    线上语音与线下热度双向接口
+hardware/echo/           小蘑菇固件、USB 桥接与现场素材
+SUBMISSION.md            黑客松演示与完成边界
 ```
+
+## 继续了解
+
+- [黑客松提交说明](./SUBMISSION.md)
+- [小蘑菇实机运行](./hardware/echo/README.md)
+- [硬件联调协议](./HARDWARE_HANDOFF.md)
+- [项目开发与设计约束](./AGENTS.md)
+
+---
+
+<p align="center">乡集不是把乡村放进一张图，而是让地图上的关系继续发生。</p>

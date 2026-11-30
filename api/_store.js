@@ -345,7 +345,45 @@ globalThis.__XIANGJI_STORE_V5__ = globalStore;
 
 // Upstash Redis / Vercel KV REST 轻量增量同步（仅存自定义商户 + 热度变更 + 任务订单，体积极小）
 const REDIS_STATE_KEY = "xiangji:v5:state";
+const PERSISTED_SCHEMA_VERSION = 6;
 const dirtyPulseIds = new Set();
+
+// 只迁移已失效的关联和旧任务状态；不改写有效任务、订单或互动内容。
+function normalizeHydratedHistory() {
+  const stallIds = new Set(globalStore.stalls.map((stall) => stall.id));
+  let changed = false;
+
+  globalStore.tasks = globalStore.tasks.map((task) => {
+    if (task?.status !== "accepted") return task;
+    changed = true;
+    return {
+      ...task,
+      status: "completed",
+      completedAt:
+        Number(task.completedAt) || Number(task.acceptedAt) || Number(task.createdAt) || 0,
+    };
+  });
+
+  const validFlows = globalStore.flows.filter((flow) => {
+    const fromStallId = String(flow?.fromStallId || "");
+    const toStallId = String(flow?.toStallId || "");
+    return (
+      (!fromStallId || stallIds.has(fromStallId)) &&
+      (!toStallId || stallIds.has(toStallId))
+    );
+  });
+  if (validFlows.length !== globalStore.flows.length) changed = true;
+  globalStore.flows = validFlows;
+
+  const validBroadcasts = globalStore.broadcasts.filter((broadcast) => {
+    const stallId = String(broadcast?.stallId || "");
+    return !stallId || stallIds.has(stallId);
+  });
+  if (validBroadcasts.length !== globalStore.broadcasts.length) changed = true;
+  globalStore.broadcasts = validBroadcasts;
+
+  return changed;
+}
 
 export function getRedisConfig() {
   const url = (
@@ -388,9 +426,11 @@ async function redisCmd(command) {
 
 export async function ensureHydrated() {
   if (!getRedisConfig().enabled) {
+    normalizeHydratedHistory();
     ensureOpenTasksAndOrder(5);
     return globalStore;
   }
+  let needsPersistence = false;
   const raw = await redisCmd(["GET", REDIS_STATE_KEY]);
   if (typeof raw === "string" && raw) {
     try {
@@ -483,11 +523,16 @@ export async function ensureHydrated() {
       if (typeof parsed.updatedAt === "number") {
         globalStore.updatedAt = parsed.updatedAt;
       }
+
+      needsPersistence =
+        normalizeHydratedHistory() ||
+        !Number.isFinite(Number(parsed.schemaVersion)) ||
+        Number(parsed.schemaVersion) < PERSISTED_SCHEMA_VERSION;
     } catch {}
   }
 
   const replenished = ensureOpenTasksAndOrder(5);
-  if (replenished.length > 0) {
+  if (needsPersistence || replenished.length > 0) {
     await persistStore();
   }
   return globalStore;
@@ -524,6 +569,7 @@ export async function persistStore() {
   }
 
   const snapshot = {
+    schemaVersion: PERSISTED_SCHEMA_VERSION,
     heatOverrides,
     customMerchants: customMerchants.slice(0, 120),
     tasks: globalStore.tasks.slice(0, 60),

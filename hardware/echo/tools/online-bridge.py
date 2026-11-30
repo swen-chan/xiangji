@@ -250,7 +250,9 @@ class Bridge:
             return
         # Mark BEFORE the network call. Timeout/bad ACK never causes replay.
         self.attempted_local.add(event_id)
-        payload = {"event": "wave", "boost": 1.5, "stall_id": SERVER_STALL,
+        # The board still emits its historical local "wave" type, while the
+        # public protocol uses the canonical offline_like event.
+        payload = {"event": "offline_like", "boost": 1.5, "stall_id": SERVER_STALL,
                    "stallId": SERVER_STALL,
                    "event_id": event_id, "event_type": event_type, "timestamp": timestamp}
         ack = {"bridge_ack": event_id, "ok": False}
@@ -304,7 +306,7 @@ class Bridge:
             while end is None or time.monotonic() < end:
                 self.check()
                 self.status()
-                # Upload a queued wave immediately; it must not wait for the
+                # Upload a queued local like immediately; it must not wait for the
                 # next successful online poll. All HTTP remains serial, and
                 # each local ID is still submitted at most once.
                 self.post_one_local()

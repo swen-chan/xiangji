@@ -116,10 +116,18 @@ export default async function handler(req, res) {
       if (!body.stallId) {
         return res.status(400).json({ error: "缺少摊位 ID" });
       }
-      const updated = bindStallWallet(body.stallId, body.paymentKey, body.pointId);
-      if (!updated) {
+      const identity = getCurrentSessionIdentity(req);
+      if (!identity.loggedIn) {
+        return res.status(401).json({ error: "请先登录所属商户账号", needsLogin: true });
+      }
+      const ownedMerchant = findRawStall(String(body.stallId));
+      if (!ownedMerchant) {
         return res.status(404).json({ error: "未找到该摊位" });
       }
+      if (!ownedMerchant.ownerSub || !identity.ownerSubs.includes(ownedMerchant.ownerSub)) {
+        return res.status(403).json({ error: "仅该商户的所属账号可修改收款信息" });
+      }
+      const updated = bindStallWallet(ownedMerchant.id, body.paymentKey, body.pointId);
       await persistStore();
       return res.status(200).json({
         ok: true,

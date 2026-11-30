@@ -88,8 +88,13 @@ export class NationalMapRenderer {
     this.flights = [];
     this.ripples = [];
     this.floatingTexts = [];
+    this.heatGains = new Map();
+    this.markersByKey = new Map();
+    this._blindBox = null;
+    this.motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
 
     this._initLeaflet();
+    this._initFeedback();
     this._bindResize();
     this._startLoop();
   }
@@ -127,6 +132,9 @@ export class NationalMapRenderer {
 
     this.markerLayer = L.layerGroup().addTo(this.map);
     this.markersByKey = new Map();
+    this.map.on("dragstart", () => this.cancelBlindBox());
+    this.mapContainer.addEventListener("wheel", () => this.cancelBlindBox(), { passive: true });
+    this.mapContainer.addEventListener("pointerdown", () => this.cancelBlindBox(), { passive: true });
 
     // 用户手动缩放到极远视角时自动回归全国总览
     this.map.on("zoomend", () => {
@@ -186,6 +194,7 @@ export class NationalMapRenderer {
   }
 
   setState({ nodes, allStalls, stalls, pulses, selectedId, onlyFavs, ownedMerchantId }) {
+    const filterChanged = onlyFavs !== undefined && Boolean(onlyFavs) !== this.onlyFavs;
     if (Array.isArray(nodes)) this.nodes = nodes;
     if (Array.isArray(allStalls)) this.allStalls = allStalls;
     if (Array.isArray(stalls)) this.stalls = stalls;
@@ -193,6 +202,9 @@ export class NationalMapRenderer {
     if (selectedId !== undefined) this.selectedId = selectedId;
     if (onlyFavs !== undefined) this.onlyFavs = Boolean(onlyFavs);
     if (ownedMerchantId !== undefined) this.ownedMerchantId = ownedMerchantId || "";
+    if (this._blindBox && (filterChanged || !this.stalls.some((stall) => stall.id === this._blindBox.picked.id))) {
+      this.cancelBlindBox();
+    }
     this._syncMarkers();
     this._emitViewChange();
   }
@@ -222,6 +234,7 @@ export class NationalMapRenderer {
 
   goNational() {
     if (!this.map) return;
+    this.cancelBlindBox();
     this.viewMode = "national";
     this.activeClusterId = null;
     this.activeNodeId = null;
@@ -234,6 +247,7 @@ export class NationalMapRenderer {
 
   enterCluster(clusterId) {
     if (!this.map || !clusterId) return;
+    this.cancelBlindBox();
     const members = this.nodes.filter((n) => n.clusterId === clusterId);
     if (!members.length) return;
     if (members.length === 1) {
@@ -261,6 +275,7 @@ export class NationalMapRenderer {
 
   enterNode(nodeId) {
     if (!this.map || !nodeId) return;
+    this.cancelBlindBox();
     const node = this.nodes.find((n) => n.id === nodeId);
     if (!node) return;
 
@@ -286,21 +301,26 @@ export class NationalMapRenderer {
     this._emitViewChange();
   }
 
-  focusMerchant(stall, { openDetail = false } = {}) {
+  focusMerchant(stall, { openDetail = false, fromBlindBox = false } = {}) {
     if (!this.map || !stall) return;
+    if (!fromBlindBox) this.cancelBlindBox();
     const node = this.nodes.find((n) => n.id === stall.nodeId);
     this.viewMode = "node";
     this.activeClusterId = node?.clusterId || null;
     this.activeNodeId = stall.nodeId || node?.id || null;
     this._flyLockUntil = Date.now() + 1500;
 
-    this.map.flyTo(wgs84ToGcj02(stall.lat, stall.lng), 13, { duration: 1.0 });
+    if (this.motionPreference.matches) {
+      this.map.setView(wgs84ToGcj02(stall.lat, stall.lng), 13, { animate: false });
+    } else {
+      this.map.flyTo(wgs84ToGcj02(stall.lat, stall.lng), 13, { duration: 0.85 });
+    }
     this._syncMarkers();
     this._emitViewChange();
 
     setTimeout(() => {
       const pos = this.getStallScreenPos(stall);
-      if (pos) this.addRipple(pos.x, pos.y, "#c98b2d");
+      if (pos && !fromBlindBox) this.addRipple(pos.x, pos.y, "#c98b2d");
       if (openDetail) this.onSelectStall?.(stall.id);
     }, 850);
   }
@@ -379,12 +399,12 @@ export class NationalMapRenderer {
   _syncMarkers() {
     if (!this.map || !this.markerLayer) return;
     const L = window.L;
-    this.markerLayer.clearLayers();
-    this.markersByKey.clear();
+    this._wantedMarkerKeys = new Set();
 
     // 收藏筛选模式：直接在全球/全国视图上展示所有已收藏商户图钉
     if (this.onlyFavs) {
       this._renderMerchantMarkers(this.stalls);
+      this._finishMarkerSync();
       return;
     }
 
@@ -418,15 +438,13 @@ export class NationalMapRenderer {
               </button>
             `,
           });
-          const marker = L.marker(wgs84ToGcj02(entry.displayLat, entry.displayLng), { icon, zIndexOffset: 300 }).addTo(this.markerLayer);
-          marker.on("click", () => this.enterCluster(c.clusterId));
-          marker.on("mouseover", () => marker.setZIndexOffset(1800));
-          marker.on("mouseout", () => marker.setZIndexOffset(300));
-          this.markersByKey.set(c.clusterId, marker);
+          this._upsertMarker(c.clusterId, wgs84ToGcj02(entry.displayLat, entry.displayLng), icon, 300,
+            () => this.enterCluster(c.clusterId));
         } else {
           this._addNodeMarker(entry.ref, entry.displayLat, entry.displayLng, 220);
         }
       }
+      this._finishMarkerSync();
       return;
     }
 
@@ -436,12 +454,57 @@ export class NationalMapRenderer {
       for (const n of spread) {
         this._addNodeMarker(n, n.displayLat, n.displayLng, 300);
       }
+      this._finishMarkerSync();
       return;
     }
 
     if (this.viewMode === "node") {
       const nodeStalls = this.stalls.filter((s) => s.nodeId === this.activeNodeId);
       this._renderMerchantMarkers(nodeStalls);
+    }
+    this._finishMarkerSync();
+  }
+
+  _upsertMarker(key, latLng, icon, zIndexOffset, onClick) {
+    this._wantedMarkerKeys.add(key);
+    let marker = this.markersByKey.get(key);
+    if (!marker) {
+      marker = window.L.marker(latLng, { icon, zIndexOffset }).addTo(this.markerLayer);
+      marker._iconMarkup = icon.options.html;
+      marker.on("click", (event) => {
+        window.L.DomEvent.stopPropagation(event);
+        this.cancelBlindBox();
+        onClick();
+      });
+      marker.on("mouseover", () => marker.setZIndexOffset(2000));
+      marker.on("mouseout", () => marker.setZIndexOffset(marker._baseZIndex));
+      this.markersByKey.set(key, marker);
+    } else {
+      const current = marker.getLatLng();
+      if (current.lat !== latLng[0] || current.lng !== latLng[1]) marker.setLatLng(latLng);
+      // Keep the selected DOM surface stable throughout the draw. The fresh
+      // snapshot is rendered once the sequence ends, so its bounce cannot restart.
+      if (marker._iconMarkup !== icon.options.html && !this._blindBox) {
+        marker.setIcon(icon);
+        marker._iconMarkup = icon.options.html;
+      }
+    }
+    marker._baseZIndex = zIndexOffset;
+    marker.setZIndexOffset(this._blindBox?.key === key ? 2200 : zIndexOffset);
+    const element = marker.getElement();
+    if (element) {
+      element.dataset.mapKey = key;
+      element.classList.toggle("blindbox-landed", this._blindBox?.landed === key);
+    }
+    return marker;
+  }
+
+  _finishMarkerSync() {
+    for (const [key, marker] of this.markersByKey) {
+      if (!this._wantedMarkerKeys.has(key)) {
+        this.markerLayer.removeLayer(marker);
+        this.markersByKey.delete(key);
+      }
     }
   }
 
@@ -468,11 +531,8 @@ export class NationalMapRenderer {
       `,
     });
 
-    const marker = L.marker(wgs84ToGcj02(lat, lng), { icon, zIndexOffset: zOffset }).addTo(this.markerLayer);
-    marker.on("click", () => this.enterNode(node.id));
-    marker.on("mouseover", () => marker.setZIndexOffset(1800));
-    marker.on("mouseout", () => marker.setZIndexOffset(zOffset));
-    this.markersByKey.set(node.id, marker);
+    this._upsertMarker(node.id, wgs84ToGcj02(lat, lng), icon, zOffset,
+      () => this.enterNode(node.id));
   }
 
   _renderMerchantMarkers(merchants) {
@@ -528,23 +588,8 @@ export class NationalMapRenderer {
         `,
       });
 
-      const marker = L.marker(wgs84ToGcj02(s.lat, s.lng), {
-        icon,
-        zIndexOffset: isOwned ? 480 : isSelected ? 450 : 200,
-      }).addTo(this.markerLayer);
-
-      marker.on("click", (e) => {
-        L.DomEvent.stopPropagation(e);
-        this.onSelectStall?.(s.id);
-      });
-
-      // 悬停时动态拉高 Leaflet 容器 z-index，保证放大图钉稳稳压过相邻商户
-      marker.on("mouseover", () => marker.setZIndexOffset(2000));
-      marker.on("mouseout", () =>
-        marker.setZIndexOffset(isOwned ? 480 : isSelected ? 450 : 200)
-      );
-
-      this.markersByKey.set(s.id, marker);
+      this._upsertMarker(s.id, wgs84ToGcj02(s.lat, s.lng), icon,
+        isOwned ? 480 : isSelected ? 450 : 200, () => this.onSelectStall?.(s.id));
     }
   }
 
@@ -592,6 +637,7 @@ export class NationalMapRenderer {
   }
 
   addRipple(x, y, color = "#d89c3e") {
+    if (this.motionPreference.matches) return;
     for (let k = 0; k < 2; k++) {
       this.ripples.push({
         x,
@@ -604,31 +650,289 @@ export class NationalMapRenderer {
     }
   }
 
-  runBlindBoxSpotlight(onPicked) {
-    const pool =
-      this.viewMode === "node" && this.activeNodeId
-        ? this.stalls.filter((s) => s.nodeId === this.activeNodeId)
-        : this.stalls;
-    if (!pool.length) return;
-    const picked = pool[Math.floor(Math.random() * pool.length)];
-    this.focusMerchant(picked, { openDetail: false });
-    setTimeout(() => {
-      const pos = this.getStallScreenPos(picked);
-      this.addRipple(pos.x, pos.y, "#c98b2d");
-      this.floatingTexts.push({
-        x: pos.x,
-        y: pos.y - 34,
-        text: "今日有缘商户",
-        alpha: 1,
-        vy: -0.5,
+  _initFeedback() {
+    this.feedbackLayer = document.createElement("div");
+    this.feedbackLayer.className = "map-feedback-layer";
+    this.feedbackLayer.setAttribute("aria-hidden", "true");
+    this.canvas.parentElement.append(this.feedbackLayer);
+    this.feedbackAnnouncement = document.createElement("p");
+    this.feedbackAnnouncement.className = "map-feedback-announcement";
+    this.feedbackAnnouncement.setAttribute("role", "status");
+    this.feedbackAnnouncement.setAttribute("aria-live", "polite");
+    this.canvas.parentElement.append(this.feedbackAnnouncement);
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") this.cancelBlindBox();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) return;
+      this.cancelBlindBox();
+      for (const entry of this.heatGains.values()) entry.element.remove();
+      this.heatGains.clear();
+    });
+  }
+
+  _visibleKeyForStall(stall) {
+    if (this.markersByKey.has(stall.id)) return stall.id;
+    if (this.onlyFavs || this.viewMode === "node") return null;
+    if (this.markersByKey.has(stall.nodeId)) return stall.nodeId;
+    const node = this.nodes.find((item) => item.id === stall.nodeId);
+    return node?.clusterId && this.markersByKey.has(node.clusterId) ? node.clusterId : null;
+  }
+
+  _markerRect(key) {
+    const marker = this.markersByKey.get(key);
+    const button = marker?.getElement()?.querySelector("button");
+    if (!button) return null;
+    const rect = button.getBoundingClientRect();
+    const stage = this.canvas.parentElement.getBoundingClientRect();
+    return { x: rect.left - stage.left, y: rect.top - stage.top,
+      width: rect.width, height: rect.height };
+  }
+
+  triggerHeatGain(stallId, { delta, heat } = {}) {
+    if (document.hidden || !Number.isFinite(delta) || delta <= 0 || !Number.isFinite(heat)) return false;
+    const stall = this.allStalls.find((item) => item.id === stallId);
+    if (!stall) return false;
+    const key = this._visibleKeyForStall(stall);
+    const rect = key && this._markerRect(key);
+    if (!rect || rect.x + rect.width < 0 || rect.x > this.width || rect.y + rect.height < 0 || rect.y > this.height) return false;
+    let entry = this.heatGains.get(stallId);
+    if (!entry) {
+      // Three live annotations are enough even if a snapshot contains a busy market.
+      if (this.heatGains.size >= 3) return false;
+      const element = document.createElement("div");
+      element.className = "map-heat-gain";
+      element.dataset.stallId = stallId;
+      element.innerHTML = `
+        <div class="map-heat-gain-art">
+          <svg class="map-heat-gain-flame" viewBox="0 0 24 28" aria-hidden="true">
+            <path class="gain-flame-outer" d="M12.6 1.8C13.2 6.2 19.8 9.3 19.8 16.4C19.8 21.4 16.2 25.4 11.8 25.4C7.2 25.4 4.2 21.6 4.2 17.1C4.2 13.5 6.3 10.6 7.8 8.9C7.5 11.1 8.6 12.4 9.7 12.6C8.8 9.2 10.3 4.8 12.6 1.8Z"/>
+            <path class="gain-flame-inner" d="M12.1 11.4C13.2 13.7 15.6 15.2 15.6 18.5C15.6 21.1 13.9 23.1 11.8 23.1C9.7 23.1 8.2 21.3 8.2 19.0C8.2 16.8 9.9 14.7 12.1 11.4Z"/>
+          </svg>
+          <strong class="map-heat-gain-number"></strong>
+        </div>
+        <div class="map-heat-gain-caption"><strong></strong><span></span></div>`;
+      this.feedbackLayer.append(element);
+      entry = { element, stall, delta: 0, key, until: 0 };
+      this.heatGains.set(stallId, entry);
+    }
+    entry.delta = +(entry.delta + delta).toFixed(1);
+    entry.key = key;
+    entry.until = performance.now() + 2300;
+    entry.element.querySelector(".map-heat-gain-number").textContent = `+${entry.delta}`;
+    entry.element.querySelector(".map-heat-gain-caption strong").textContent = stall.name;
+    entry.element.querySelector(".map-heat-gain-caption span").textContent = `现场回响 · 热度 ${heat.toFixed(1)}`;
+    entry.element.classList.remove("is-leaving");
+    this.feedbackAnnouncement.textContent = `${stall.name}收到现场回响，热度增加${delta.toFixed(1)}，当前${heat.toFixed(1)}`;
+    this.addRipple(rect.x + rect.width / 2, rect.y + rect.height / 2, "#bd542d");
+    this._positionFeedback();
+    return true;
+  }
+
+  get isBlindBoxRunning() {
+    return Boolean(this._blindBox);
+  }
+
+  cancelBlindBox() {
+    const run = this._blindBox;
+    if (!run) return;
+    this._blindBox = null;
+    run.controller.abort();
+    this.map?.stop();
+    run.frame.remove();
+    run.caption.remove();
+    if (run.landed) this.markersByKey.get(run.landed)?.getElement()?.classList.remove("blindbox-landed");
+    this._syncMarkers();
+    this.feedbackAnnouncement.textContent = "已停止抽取";
+  }
+
+  _waitForBlindBox(ms, run) {
+    return new Promise((resolve) => {
+      if (run.controller.signal.aborted) { resolve(false); return; }
+      let timer;
+      const finish = (result) => {
+        clearTimeout(timer);
+        run.controller.signal.removeEventListener("abort", abort);
+        resolve(result);
+      };
+      const abort = () => finish(false);
+      run.controller.signal.addEventListener("abort", abort, { once: true });
+      timer = setTimeout(() => finish(true), ms);
+    });
+  }
+
+  _flyBlindBox(run, picked) {
+    return new Promise((resolve) => {
+      let timer;
+      const target = window.L.latLng(wgs84ToGcj02(picked.lat, picked.lng));
+      const atTarget = () => this.map.getZoom() === 13 && this.map.getCenter().equals(target, 0.00001);
+      const finish = (timedOut = false) => {
+        if (!run.controller.signal.aborted && !atTarget() && timedOut !== true) return;
+        clearTimeout(timer);
+        this.map.off("moveend", finish);
+        run.controller.signal.removeEventListener("abort", finish);
+        resolve(!run.controller.signal.aborted && atTarget());
+      };
+      run.controller.signal.addEventListener("abort", finish, { once: true });
+      this.map.on("moveend", finish);
+      // The timeout handles a no-op camera move; it never represents server success.
+      timer = setTimeout(() => finish(true), this.motionPreference.matches ? 30 : 1400);
+      this.focusMerchant(picked, { fromBlindBox: true });
+      if (this.motionPreference.matches || atTarget()) finish();
+    });
+  }
+
+  _blindBoxVisibleKeys(pool) {
+    return [...new Set(pool.map((stall) => this._visibleKeyForStall(stall)).filter(Boolean))]
+      .filter((key) => {
+        const rect = this._markerRect(key);
+        return rect && rect.x + rect.width > 12 && rect.x < this.width - 12 &&
+          rect.y + rect.height > 112 && rect.y < this.height - 60;
       });
-      setTimeout(() => onPicked?.(picked), 420);
-    }, 950);
+  }
+
+  _fitBlindBoxPool(run, pool) {
+    const keys = [...new Set(pool.map((stall) => this._visibleKeyForStall(stall)).filter(Boolean))];
+    const points = keys.map((key) => this.markersByKey.get(key)?.getLatLng()).filter(Boolean);
+    if (points.length < 2) return Promise.resolve(!run.controller.signal.aborted);
+    this._flyLockUntil = Date.now() + 1100;
+    // Stop an earlier camera move before subscribing, so its moveend cannot
+    // accidentally complete this new, short candidate-reveal stage.
+    this.map.stop();
+    const bounds = window.L.latLngBounds(points);
+    const options = {
+      paddingTopLeft: [this.width <= 540 ? 56 : 76, 170],
+      paddingBottomRight: [this.width <= 540 ? 56 : 76, 150],
+      maxZoom: 12.5,
+      duration: 0.4,
+      animate: !this.motionPreference.matches,
+    };
+    return new Promise((resolve) => {
+      let timer;
+      let completed = false;
+      const finish = (success) => {
+        if (completed) return;
+        completed = true;
+        clearTimeout(timer);
+        this.map.off("moveend", arrived);
+        run.controller.signal.removeEventListener("abort", aborted);
+        resolve(success && !run.controller.signal.aborted);
+      };
+      const arrived = () => finish(true);
+      const aborted = () => finish(false);
+      this.map.on("moveend", arrived);
+      run.controller.signal.addEventListener("abort", aborted, { once: true });
+      timer = setTimeout(() => finish(this._blindBoxVisibleKeys(pool).length >= 2), 1000);
+      if (this.motionPreference.matches) this.map.fitBounds(bounds, options);
+      else this.map.flyToBounds(bounds, options);
+      // Leaflet does not emit moveend for every no-op fit. An already visible
+      // complete candidate set is sufficient; no elapsed delay means success.
+      if (this._blindBoxVisibleKeys(pool).length === keys.length) finish(true);
+    });
+  }
+
+  async runBlindBoxSpotlight(onPicked) {
+    if (this._blindBox || !this.map || document.hidden) return null;
+    let pool = this.stalls.filter((stall) => Number.isFinite(Number(stall.lat)) && Number.isFinite(Number(stall.lng)));
+    if (!this.onlyFavs && this.viewMode === "node" && this.activeNodeId) {
+      pool = pool.filter((stall) => stall.nodeId === this.activeNodeId);
+    } else if (!this.onlyFavs && this.viewMode === "cluster" && this.activeClusterId) {
+      const nodeIds = new Set(this.nodes.filter((node) => node.clusterId === this.activeClusterId).map((node) => node.id));
+      pool = pool.filter((stall) => nodeIds.has(stall.nodeId));
+    }
+    if (!pool.length) {
+      this.feedbackAnnouncement.textContent = "当前范围还没有可抽取的商户";
+      return null;
+    }
+    let keys = this._blindBoxVisibleKeys(pool);
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+    const frame = document.createElement("div");
+    frame.className = "map-draw-frame";
+    const caption = document.createElement("div");
+    caption.className = "map-draw-caption";
+    caption.textContent = "找一家有缘商户…";
+    this.feedbackLayer.append(frame, caption);
+    const run = { picked, frame, caption, key: null, landed: null, controller: new AbortController() };
+    this._blindBox = run;
+    this.feedbackAnnouncement.textContent = "正在抽取有缘商户，按 Escape 或操作地图可停止";
+    try {
+      if (pool.length > 1 && keys.length < 2) {
+        run.caption.textContent = "把附近的商户一起展开…";
+        if (!await this._fitBlindBoxPool(run, pool)) return null;
+        keys = this._blindBoxVisibleKeys(pool);
+        run.caption.textContent = "找一家有缘商户…";
+      }
+      const finalKey = this._visibleKeyForStall(picked);
+      if (!this.motionPreference.matches && keys.length > 1) {
+        const shuffled = [...keys].sort(() => Math.random() - 0.5);
+        const delays = [100, 100, 110, 120, 140, 170, 210, 270, 350, 450];
+        for (let i = 0; i < delays.length; i++) {
+          run.key = i === delays.length - 1 ? finalKey : shuffled[i % shuffled.length];
+          this._positionFeedback();
+          if (!await this._waitForBlindBox(delays[i], run)) return null;
+        }
+      }
+      run.key = finalKey;
+      run.caption.textContent = "就去这里看看";
+      this._positionFeedback();
+      if (!await this._flyBlindBox(run, picked)) return null;
+      if (!this.stalls.some((stall) => stall.id === picked.id)) return null;
+      run.key = picked.id;
+      run.landed = picked.id;
+      run.frame.classList.add("is-landed");
+      this.markersByKey.get(picked.id)?.getElement()?.classList.add("blindbox-landed");
+      this.markersByKey.get(picked.id)?.setZIndexOffset(2400);
+      run.caption.textContent = `今日有缘 · ${picked.name}`;
+      this.feedbackAnnouncement.textContent = `抽中了${picked.name}`;
+      this._positionFeedback();
+      if (!await this._waitForBlindBox(this.motionPreference.matches ? 500 : 1000, run)) return null;
+      onPicked?.(this.allStalls.find((stall) => stall.id === picked.id) || picked);
+      return picked;
+    } finally {
+      if (this._blindBox === run) {
+        this._blindBox = null;
+        frame.remove();
+        caption.remove();
+        this.markersByKey.get(picked.id)?.getElement()?.classList.remove("blindbox-landed");
+        this._syncMarkers();
+      }
+    }
+  }
+
+  _positionFeedback() {
+    const now = performance.now();
+    for (const [id, entry] of this.heatGains) {
+      if (now >= entry.until) {
+        entry.element.remove();
+        this.heatGains.delete(id);
+        continue;
+      }
+      const key = this._visibleKeyForStall(entry.stall);
+      const rect = key && this._markerRect(key);
+      entry.element.hidden = !rect;
+      if (!rect) continue;
+      const x = clamp(rect.x + rect.width / 2, 108, this.width - 108);
+      const y = clamp(rect.y - 208, 116, this.height - 260);
+      entry.element.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+      entry.element.classList.toggle("is-leaving", entry.until - now < 240);
+    }
+    const run = this._blindBox;
+    if (!run) return;
+    const rect = this._markerRect(run.key);
+    run.frame.hidden = !rect;
+    if (rect) {
+      run.frame.style.width = `${Math.ceil(rect.width + 16)}px`;
+      run.frame.style.height = `${Math.ceil(rect.height + 16)}px`;
+      run.frame.style.transform = `translate(${(rect.x - 8).toFixed(1)}px,${(rect.y - 8).toFixed(1)}px)`;
+    }
   }
 
   _startLoop() {
     const tick = (ts) => {
-      this._renderOverlay(ts * 0.001);
+      if (!document.hidden) {
+        this._renderOverlay(ts * 0.001);
+        if (this.heatGains.size || this._blindBox) this._positionFeedback();
+      }
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -654,7 +958,7 @@ export class NationalMapRenderer {
   // 实时全国节点 & 商户资产暖色热力光晕层（随缩放平滑自适应）
   _drawHeatmapLayer(ctx, time) {
     const z = this.map.getZoom();
-    const pulse = 0.94 + 0.06 * Math.sin(time * 1.5);
+    const pulse = this.motionPreference.matches ? 1 : 0.94 + 0.06 * Math.sin(time * 1.5);
 
     ctx.save();
     ctx.globalCompositeOperation = "multiply";

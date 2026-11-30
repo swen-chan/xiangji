@@ -136,6 +136,10 @@ const VOICE_FEEDBACK_DURATION_MS = 8000;
 const pendingRice = new Set();
 let voiceFeedbackTimer = null;
 let pendingPhotoDataUrl = "";
+let latestHeatVersion = 0;
+let latestFullVersion = 0;
+let resumeHeatBaseline = false;
+const snapshotRequests = new Map();
 const daoLogoImg = new Image();
 daoLogoImg.src = "/art/xiangji-logo.png";
 
@@ -361,6 +365,7 @@ function supportsTopLayerExit() {
 }
 
 function openDialog(id) {
+  if (id !== "fortuneDialog") mapRenderer?.cancelBlindBox();
   const dlg = document.getElementById(id);
   if (!dlg) return;
   dlg.removeAttribute("data-closing");
@@ -751,25 +756,6 @@ function renderAll() {
 
   const filtered = getFilteredStalls();
   const syncedPulses = { ...(state.pulses || {}) };
-  const offlineFlows = state.flows.filter((flow) =>
-    ["offline_like", "offline_rice"].includes(flow.type)
-  );
-  if (!state.offlineFlowsInitialized) {
-    offlineFlows.forEach((flow) => state.seenOfflineFlowIds.add(flow.id));
-    state.offlineFlowsInitialized = true;
-  } else {
-    for (const flow of offlineFlows) {
-      if (state.seenOfflineFlowIds.has(flow.id)) continue;
-      state.seenOfflineFlowIds.add(flow.id);
-      const targetStall = state.stalls.find((stall) => stall.id === flow.fromStallId);
-      if (targetStall && mapRenderer) {
-        const pos = mapRenderer.getStallScreenPos(targetStall);
-        mapRenderer.addRipple(pos.x, pos.y, "#c98b2d");
-        const actionLabel = flow.type === "offline_rice" ? "扫码付出 1 稻米" : "点了「我的喜欢」";
-        showToast(`线下${actionLabel}：「${targetStall.name}」线上热度已增加`);
-      }
-    }
-  }
   for (const activeId of getVoiceActiveStallIds()) {
     syncedPulses[activeId] = {
       ...(syncedPulses[activeId] || { count: 1 }),
@@ -785,6 +771,13 @@ function renderAll() {
     onlyFavs: state.onlyFavs,
     ownedMerchantId: state.auth?.merchant?.id || "",
   });
+
+  // Refresh this value in place: polling must not reset quantities or addresses.
+  const detailHeat = document.getElementById("detailHeatValue");
+  const selectedStall = state.stalls.find((s) => s.id === state.selectedStallId);
+  if (detailHeat && selectedStall) {
+    detailHeat.textContent = `热度 ${calcEffectiveHeat(selectedStall).toFixed(1)}`;
+  }
 
   renderHardwareVoiceFeedback();
 }
@@ -977,7 +970,7 @@ function openStallDetail(stallId) {
         <h1 id="detailDialogTitle">${ico(iconName)}<span>${escapeHtml(s.name)}</span></h1>
         <div class="stall-meta-row">
           <span class="booth-chip">${escapeHtml(s.nodeShort || s.node || "乡建节点")}</span>
-          <span class="tabular">热度 ${calcEffectiveHeat(s).toFixed(1)}</span>
+          <span class="tabular" id="detailHeatValue">热度 ${calcEffectiveHeat(s).toFixed(1)}</span>
           ${walletBadge}
         </div>
         <div class="stall-address-line">
@@ -2846,7 +2839,7 @@ function handleBlindBox() {
     showToast("当前没有可抽取的商户");
     return;
   }
-  showToast("正在全国 30 个乡建节点间寻访今日有缘商户…");
+  if (mapRenderer?.isBlindBoxRunning) return;
   mapRenderer?.runBlindBoxSpotlight((picked) => {
     const quote = FORTUNE_QUOTES[Math.floor(Math.random() * FORTUNE_QUOTES.length)];
     const box = document.getElementById("fortuneCardBox");
@@ -2874,23 +2867,114 @@ function handleBlindBox() {
 
 // 与服务端 /api/state 通信同步
 async function fetchServerState(isInitial = false) {
-  try {
-    const resp = await fetch("/api/state", { cache: "no-store" });
-    if (!resp.ok) return;
-    const data = await resp.json();
-    applyServerSnapshot(data, isInitial);
-  } catch {}
+  return fetchSnapshot("full", isInitial);
+}
+
+function fetchSnapshot(kind, isInitial = false) {
+  if (snapshotRequests.has(kind)) return snapshotRequests.get(kind);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 6000);
+  const request = (async () => {
+    try {
+      const resp = await fetch(kind === "heat" ? "/api/state?view=heat" : "/api/state", {
+        cache: "no-store", signal: controller.signal,
+      });
+      if (!resp.ok) return;
+      applyServerSnapshot(await resp.json(), isInitial);
+    } catch {
+      // No invented heat or animation when a response is missing.
+    } finally {
+      clearTimeout(timeout);
+      snapshotRequests.delete(kind);
+    }
+  })();
+  snapshotRequests.set(kind, request);
+  return request;
+}
+
+function startLiveSync() {
+  let generation = 0;
+  const timers = new Map();
+  const intervals = { heat: 1000, full: 3200 };
+  async function tick(kind, run) {
+    if (run !== generation || document.hidden) return;
+    const started = performance.now();
+    await fetchSnapshot(kind);
+    if (run !== generation || document.hidden) return;
+    timers.set(kind, setTimeout(() => tick(kind, run),
+      Math.max(200, intervals[kind] - (performance.now() - started))));
+  }
+  function restart() {
+    generation += 1;
+    timers.forEach(clearTimeout);
+    timers.clear();
+    if (document.hidden) {
+      resumeHeatBaseline = true;
+      return;
+    }
+    for (const kind of Object.keys(intervals)) tick(kind, generation);
+  }
+  document.addEventListener("visibilitychange", restart);
+  restart();
 }
 
 function applyServerSnapshot(data, isInitial = false) {
   if (!data) return;
+  // Full details and heat have separate clocks. A slower full response can
+  // still update tasks/merchant details, while preserving newer confirmed heat.
+  const version = Number(data.updatedAt) || 0;
+  const heatOnly = data.heatOnly === true;
+  if (version && version < (heatOnly ? latestHeatVersion : latestFullVersion)) return;
+  const preserveNewerHeat = !heatOnly && version > 0 && version < latestHeatVersion;
+  if (!heatOnly) latestFullVersion = Math.max(latestFullVersion, version);
+  latestHeatVersion = Math.max(latestHeatVersion, version);
+  const previousStalls = new Map(state.stalls.map((s) => [s.id, s]));
+  const previousNodes = new Map(state.nodes.map((n) => [n.id, n]));
+  const previousHeat = new Map(state.stalls.map((s) => [s.id, calcEffectiveHeat(s)]));
+  const freshOfflineStalls = new Set();
+  const canAnimate = state.offlineFlowsInitialized && !isInitial &&
+    !document.hidden && !resumeHeatBaseline && !preserveNewerHeat;
+  const serverNow = Number(data.serverNow) || Date.now() - state.clockOffsetMs;
+  for (const flow of data.flows || []) {
+    if (!["offline_like", "offline_rice"].includes(flow.type) || !flow.id) continue;
+    const alreadySeen = state.seenOfflineFlowIds.has(flow.id);
+    state.seenOfflineFlowIds.add(flow.id);
+    const age = serverNow - Number(flow.createdAt);
+    if (canAnimate && !alreadySeen && age >= 0 && age < 10000) {
+      freshOfflineStalls.add(flow.fromStallId);
+    }
+  }
+  if (Array.isArray(data.flows)) state.offlineFlowsInitialized = true;
+  while (state.seenOfflineFlowIds.size > 200) {
+    state.seenOfflineFlowIds.delete(state.seenOfflineFlowIds.values().next().value);
+  }
+  if (!document.hidden) resumeHeatBaseline = false;
   if (typeof data.serverNow === "number") {
     state.clockOffsetMs = Date.now() - data.serverNow;
   }
-  if (Array.isArray(data.nodes)) state.nodes = data.nodes;
-  if (Array.isArray(data.stalls)) state.stalls = data.stalls;
+  if (heatOnly) {
+    const heatById = new Map((data.stalls || []).map((s) => [s.id, s]));
+    const nodesById = new Map((data.nodes || []).map((n) => [n.id, n]));
+    state.stalls = state.stalls.map((s) => {
+      const update = heatById.get(s.id);
+      return update ? { ...s, heat: update.heat, daysAgo: update.daysAgo } : s;
+    });
+    state.nodes = state.nodes.map((n) => {
+      const update = nodesById.get(n.id);
+      return update ? { ...n, totalHeat: update.totalHeat } : n;
+    });
+  } else {
+    if (Array.isArray(data.nodes)) state.nodes = data.nodes.map((n) => {
+      const current = preserveNewerHeat && previousNodes.get(n.id);
+      return current ? { ...n, totalHeat: current.totalHeat } : n;
+    });
+    if (Array.isArray(data.stalls)) state.stalls = data.stalls.map((s) => {
+      const current = preserveNewerHeat && previousStalls.get(s.id);
+      return current ? { ...s, heat: current.heat, daysAgo: current.daysAgo } : s;
+    });
+  }
   if (Array.isArray(data.tasks)) state.tasks = data.tasks;
-  if (Array.isArray(data.flows)) state.flows = data.flows;
+  if (data.heatOnly !== true && Array.isArray(data.flows)) state.flows = data.flows;
   if (Array.isArray(data.orders)) {
     const serverIds = new Set(data.orders.map((o) => o.id));
     const localOnly = (state.orders || []).filter((o) => !serverIds.has(o.id));
@@ -2913,6 +2997,13 @@ function applyServerSnapshot(data, isInitial = false) {
   }
 
   renderAll();
+  for (const stallId of freshOfflineStalls) {
+    const stall = state.stalls.find((s) => s.id === stallId);
+    if (!stall || !previousHeat.has(stallId)) continue;
+    const heat = calcEffectiveHeat(stall);
+    const delta = +(heat - previousHeat.get(stallId)).toFixed(1);
+    if (delta > 0) mapRenderer?.triggerHeatGain(stallId, { delta, heat });
+  }
 }
 
 async function postStateAction(payload) {
@@ -3560,10 +3651,8 @@ async function init() {
     window.history.replaceState({}, "", "/");
   }
 
-  // 4. 每 3.2 秒轻量同步多端状态
-  setInterval(() => {
-    if (!document.hidden) fetchServerState(false);
-  }, 3200);
+  // 4. Small heat snapshots every ~1s; full state separately, no overlapping polls.
+  startLiveSync();
 
   // 5. 每 20 秒轮播弹出一条待揭榜互助任务广播（有弹窗打开时自动避让，每次停留约 5.8 秒）
   setInterval(() => {

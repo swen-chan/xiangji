@@ -27,7 +27,22 @@ export default async function handler(req, res) {
   await ensureHydrated();
 
   if (req.method === "GET") {
-    return res.status(200).json(getPublicState());
+    const snapshot = getPublicState();
+    if (req.query?.view === "heat") {
+      // A small read-only projection for live map feedback. Merchant details,
+      // orders and the hardware's consuming pulse endpoint are not involved.
+      return res.status(200).json({
+        heatOnly: true,
+        stalls: snapshot.stalls.map(({ id, heat, daysAgo }) => ({ id, heat, daysAgo })),
+        nodes: snapshot.nodes.map(({ id, totalHeat }) => ({ id, totalHeat })),
+        flows: snapshot.flows
+          .filter(({ type }) => type === "offline_like" || type === "offline_rice")
+          .map(({ id, fromStallId, type, createdAt }) => ({ id, fromStallId, type, createdAt })),
+        serverNow: snapshot.serverNow,
+        updatedAt: snapshot.updatedAt,
+      });
+    }
+    return res.status(200).json(snapshot);
   }
 
   if (req.method !== "POST") {

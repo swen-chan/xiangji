@@ -2,6 +2,8 @@
 
 > **以图记乡，以米连人** —— 面向乡建DAO与去中心化线下互助社区经济的大理市集活地图。
 
+2026-11-30 DEMO：<https://xiangjizhi.vercel.app/?stall=stall-mx2l7wiz-9fn>。本轮新增现场热度大火焰、盲盒选择动效及小蘑菇硬件源码/录音。提交与验收边界见 [SUBMISSION.md](./SUBMISSION.md)，硬件运行见 [hardware/echo/README.md](./hardware/echo/README.md)。
+
 《乡集》把一次线下大集中的摊位、风物、互助与交易关系带到线上：游客可以在正北向的大理区域底图上逛摊，摊主可以扫码入驻，乡建伙伴可以用稻米下单、发布社区动态，并让线上与现场互动双向同步。
 
 ## 当前项目数据
@@ -32,10 +34,10 @@
    - 支持 Semi OAuth 2.0 + PKCE 登录；当前线上部署已完成 Semi 配置。
    - OAuth token 与支付密钥仅保存在服务端，不在浏览器响应中暴露。
 
-5. **双向现场联动（语音与热度）**
-   - **线上 → 线下**：游客在线点赞后，对应摊位硬件收到待播报语音，例如「有人给我们点赞啦」。
-   - **线下 → 线上**：现场「我的喜欢」或扫码支付 1 稻米后，硬件回传对应事件，线上摊位热度同步上升。
-   - 本项目不再使用实体灯笼亮灯联动。
+5. **双向现场联动（小蘑菇与热度）**
+   - **线上 → 线下**：游客体验点赞后，小蘑菇显示大爱心、亮灯并播放用户录制的感谢支持语音。
+   - **线下 → 线上**：手掌靠近感应区后，硬件通过 USB 与电脑上传现场事件，摊位增加热度并出现大火焰；线下不发送稻米，也不表示评分或客流。
+   - 触摸蘑菇会按入土里、弹回并播放音效；空闲轮播 3 段招呼录音。真实支付与任务结算另行验收。
 
 6. **原生 Web 与轻量部署**
    - 原生 HTML、CSS、ES Modules、Canvas 2D 与 Vercel Node.js Serverless。
@@ -63,7 +65,7 @@ node dev.mjs
 3. 参考 [`.env.example`](./.env.example) 配置 Rice、乡建DAO OAuth、Semi OAuth、Cookie 加密种子和 Upstash Redis。
 4. 现场付款测试必须使用不同账号分别作为收款方与付款方，测试站不允许自己付款给自己。
 
-当前默认公网地址为 `https://xiangji.vercel.app`，可通过 `PUBLIC_SITE_URL` 覆盖。
+本轮已验证演示地址为 `https://xiangjizhi.vercel.app`。代码中的历史默认域名可通过 `PUBLIC_SITE_URL` 覆盖。
 
 ## 硬件联动接口
 
@@ -84,5 +86,6 @@ api/_store.js           默认摊位、商品与共享状态
 api/payment-create.js   Rice 支付意图创建
 api/rice-return.js      支付回跳查单与幂等交付
 api/hardware-pulse.js   线上语音与线下热度双向接口
+hardware/echo/         小蘑菇固件、USB 桥接、用户录音与图像源素材
 HARDWARE_HANDOFF.md     现场硬件联调协议
 ```

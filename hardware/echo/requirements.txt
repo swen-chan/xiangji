@@ -1,0 +1,2 @@
+# Run the USB bridge with Python 3.11.
+pyserial==3.5

@@ -1,0 +1,5 @@
+hardware/echo/firmware/echo_terminal/EchoVoiceData.cpp linguist-generated=true
+hardware/echo/firmware/echo_terminal/MushroomAssets.h linguist-generated=true
+hardware/echo/firmware/echo_terminal/MushroomBackground.h linguist-generated=true
+hardware/echo/firmware/echo_terminal/lib/** linguist-vendored=true
+hardware/echo/firmware/echo_terminal/src/third_party/** linguist-vendored=true

@@ -25,7 +25,7 @@ export default function handler(req, res) {
   const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
   const derivedRedirect = host
     ? `${proto}://${host}/auth/semi/callback`
-    : "https://xiangji.vercel.app/auth/semi/callback";
+    : "https://xiangjizhi.vercel.app/auth/semi/callback";
   const redirectUri = semi.redirectUri || derivedRedirect;
 
   const state = randomBytes(32).toString("base64url");

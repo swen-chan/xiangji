@@ -355,7 +355,7 @@ export default async function handler(req, res) {
         const reqProto = String(req.headers["x-forwarded-proto"] || "https").split(",")[0].trim();
         const derivedOrigin = reqHost && !reqHost.includes("127.0.0.1") && !reqHost.includes("localhost")
           ? `${reqProto}://${reqHost}`
-          : "https://xiangji.vercel.app";
+          : "https://xiangjizhi.vercel.app";
         const publicOrigin = (
           process.env.PUBLIC_SITE_URL || derivedOrigin
         ).replace(/\/$/, "");

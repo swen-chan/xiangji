@@ -98,6 +98,7 @@ const state = {
   pendingShareText: "",
   selectedGeo: null,
   lastOnboardedStall: null,
+  taskModeFilter: "all",
   mapView: null,
   riceConfig: { configured: false, oauthConfigured: false, semiConfigured: false, apiBaseUrl: "https://xjdao.net" },
   auth: {
@@ -136,7 +137,7 @@ const pendingRice = new Set();
 let voiceFeedbackTimer = null;
 let pendingPhotoDataUrl = "";
 const daoLogoImg = new Image();
-daoLogoImg.src = "/art/xjdao-logo.png";
+daoLogoImg.src = "/art/xiangji-logo.png";
 
 // 线上点赞后短暂显示“线下已语音播报”状态；不再承载灯笼点亮语义。
 function getVoiceFeedbackRemainingMs(stallId) {
@@ -228,7 +229,7 @@ function showToast(msg) {
   }, 3300);
 }
 
-const PUBLIC_VERCEL_ORIGIN = "https://xiangji.vercel.app";
+const PUBLIC_VERCEL_ORIGIN = "https://xiangjizhi.vercel.app";
 
 // 扫码链接统一使用公网 HTTPS 地址（避免本地 127.0.0.1 调试时手机扫码打不开）
 function getPublicOrigin() {
@@ -982,6 +983,11 @@ function openStallDetail(stallId) {
         <div class="stall-address-line">
           地址：${escapeHtml(s.address || `${s.province || ""}${s.city || ""}` || "全国乡建节点驻地")}
         </div>
+        ${
+          s.contactPhone
+            ? `<div class="stall-contact-line">联系电话：<a class="contact-phone-link tabular" href="tel:${escapeHtml(s.contactPhone.replace(/[^0-9+]/g, ""))}">${escapeHtml(s.contactPhone)}</a></div>`
+            : ""
+        }
         <div class="meta" style="margin-top:2px;">
           主理人：${escapeHtml(s.ownerName || "乡建伙伴")} · ${escapeHtml(s.did || "@node.xjdao.net")}
         </div>
@@ -1893,49 +1899,73 @@ function renderTaskModalContent() {
     return;
   }
 
-  const inProgressTasks = state.tasks.filter((t) => t.status === "in_progress");
-  const openTasks = state.tasks.filter((t) => t.status === "open");
-  const doneTasks = state.tasks.filter((t) => t.status !== "open" && t.status !== "in_progress");
+  const modeFilter = state.taskModeFilter || "all";
+  document.querySelectorAll("#taskModeFilterBar .task-filter-btn").forEach((btn) => {
+    const active = btn.dataset.taskMode === modeFilter;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", String(active));
+  });
+
+  const visibleTasks =
+    modeFilter === "all"
+      ? state.tasks
+      : state.tasks.filter((t) => (t.mode || "online") === modeFilter);
+
+  if (!visibleTasks.length) {
+    container.innerHTML = `<div class="meta" style="padding:14px 0;">当前筛选下暂无互助任务，可切换「全部任务」查看。</div>`;
+    return;
+  }
+
+  const inProgressTasks = visibleTasks.filter((t) => t.status === "in_progress");
+  const openTasks = visibleTasks.filter((t) => t.status === "open");
+  const doneTasks = visibleTasks.filter((t) => t.status !== "open" && t.status !== "in_progress");
   const myMerchantId = myMerchant?.id || "";
 
   const renderTaskRow = (t) => {
     const isOpen = t.status === "open";
     const isInProgress = t.status === "in_progress";
     const isDone = !isOpen && !isInProgress;
+    const isOnline = (t.mode || "online") === "online";
     const canConfirm = isInProgress && myMerchantId && myMerchantId === t.stallId;
     const iconName = resolveStallIconName(t.stallId || "");
     return `
       <div class="list-row ${isDone ? "done" : isInProgress ? "in-progress" : ""}">
         <div style="flex:1;min-width:0;">
-          <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
-            <span class="task-tag">${escapeHtml(t.tag || "现场搭把手")}</span>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="task-mode-badge ${isOnline ? "online" : "offline"}">${isOnline ? "线上远程" : "线下在地"}</span>
+            <span class="task-tag">${escapeHtml(t.tag || "共创互助")}</span>
             ${isInProgress ? `<span class="status-tag in-progress">进行中</span>` : ""}
-            <span style="font-size:12.5px;font-weight:600;color:var(--moss-dark);display:inline-flex;align-items:center;gap:4px;">
+            <button type="button" class="task-merchant-link" data-visit-stall="${escapeHtml(t.stallId || "")}" title="点击查看商户地址与联系方式">
               ${ico(iconName, "ico-xs")}
               <span>${escapeHtml(t.stallName)}</span>
-            </span>
+            </button>
           </div>
           <div class="task-title">${escapeHtml(t.title)}</div>
           <div class="task-perk">
             ${
               isInProgress
                 ? `接单人：${escapeHtml(t.acceptedBy || "社区伙伴")} · 待「${escapeHtml(t.stallName)}」确认完成后结算 +${t.reward} 🌾`
-                : `回馈：${escapeHtml(t.perk || "商户当面致谢")}`
+                : `回馈：${escapeHtml(t.perk || "商户诚挚致谢")}`
             }
           </div>
         </div>
-        <div style="flex-shrink:0;">
+        <div class="task-row-actions">
           ${
             isOpen
               ? `<button type="button" class="gold accept-task-btn tabular" data-task-id="${escapeHtml(t.id)}">
                   接受任务 · +${t.reward} 🌾
                 </button>`
               : isInProgress
-              ? canConfirm
-                ? `<button type="button" class="primary complete-task-btn tabular" data-task-id="${escapeHtml(t.id)}">
-                    确认完成 · 结 ${t.reward} 🌾
-                  </button>`
-                : `<span class="status-tag in-progress tabular">待商户确认</span>`
+              ? `${
+                  canConfirm
+                    ? `<button type="button" class="primary complete-task-btn tabular" data-task-id="${escapeHtml(t.id)}">
+                        确认完成 · 结 ${t.reward} 🌾
+                      </button>`
+                    : `<span class="status-tag in-progress tabular">待商户确认</span>`
+                }
+                <button type="button" class="text-link-btn visit-task-stall-btn" data-visit-stall="${escapeHtml(t.stallId || "")}">
+                  前往商户联系 →
+                </button>`
               : `<span class="status-tag tabular">${ico("check", "ico-xs")}<span>已完成 · +${t.reward} 🌾</span></span>`
           }
         </div>
@@ -1964,6 +1994,19 @@ function renderTaskModalContent() {
   });
   container.querySelectorAll(".complete-task-btn").forEach((btn) => {
     btn.addEventListener("click", () => handleCompleteTask(btn.dataset.taskId, false));
+  });
+  container.querySelectorAll("[data-visit-stall]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const targetId = btn.dataset.visitStall;
+      if (!targetId) return;
+      await closeDialog("taskDialog");
+      const found = state.stalls.find((s) => s.id === targetId);
+      if (found) {
+        mapRenderer?.focusMerchant(found, { openDetail: true });
+      } else {
+        openStallDetail(targetId);
+      }
+    });
   });
 }
 
@@ -2025,16 +2068,18 @@ async function handleCreateTask() {
   }
 
   const reward = Number(document.getElementById("taskRewardInput").value) || 5;
+  const mode = document.getElementById("taskModeSelect")?.value === "offline" ? "offline" : "online";
   const title = document.getElementById("taskTitleInput").value.trim();
   const perk = document.getElementById("taskPerkInput").value.trim();
 
   if (!title) {
-    showToast("请填写需要大家搭把手的任务内容");
+    showToast("请填写需要大家协助的任务内容");
     return;
   }
 
   const res = await postStateAction({
     action: "create_task",
+    mode,
     reward,
     title,
     perk,
@@ -2132,7 +2177,7 @@ function downloadStandeeImage() {
 
   if (daoLogoImg.complete && daoLogoImg.naturalWidth > 0) {
     ctx.save();
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
     ctx.drawImage(daoLogoImg, 64, 66, 54, 54);
     ctx.restore();
   }
@@ -2329,6 +2374,8 @@ function openOnboardModal(standaloneScanMode = false) {
   if (existingMerchant) {
     document.getElementById("fName").value = existingMerchant.name || "";
     document.getElementById("fOwner").value = existingMerchant.ownerName || "";
+    const phoneInp = document.getElementById("fContactPhone");
+    if (phoneInp) phoneInp.value = existingMerchant.contactPhone || "";
     document.getElementById("fCat").value = existingMerchant.category || "生态农产";
     document.getElementById("fLocation").value = existingMerchant.address || "";
     document.getElementById("fStory").value = existingMerchant.story || "";
@@ -2418,6 +2465,7 @@ async function handleSubmitStall() {
 
   const name = document.getElementById("fName").value.trim();
   const ownerName = document.getElementById("fOwner").value.trim() || getActorName();
+  const contactPhone = document.getElementById("fContactPhone")?.value.trim() || "";
   const nodeId = document.getElementById("fNodeId")?.value || "";
   const matchedNode = state.nodes.find((n) => n.id === nodeId);
   const location = document.getElementById("fLocation")?.value.trim() || "";
@@ -2452,6 +2500,7 @@ async function handleSubmitStall() {
     action: "onboard_stall",
     name,
     ownerName,
+    contactPhone,
     nodeId: matchedNode?.id || nodeId,
     node: matchedNode?.name || "",
     address: location || state.selectedGeo?.name || matchedNode?.city || "",
@@ -2534,11 +2583,11 @@ function drawStallPoster(stall) {
   ctx.lineWidth = 1.8;
   ctx.strokeRect(40, 40, W - 80, H - 80);
 
-  // 顶部刊头、乡建DAO官方像素印章与篆刻红章
+  // 顶部刊头、《乡集》主品牌 Logo 与篆刻红章
   if (daoLogoImg.complete && daoLogoImg.naturalWidth > 0) {
     ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(daoLogoImg, 68, 66, 42, 42);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(daoLogoImg, 68, 66, 44, 44);
     ctx.restore();
   }
   ctx.fillStyle = "#263f30";
@@ -3160,6 +3209,12 @@ function bindGlobalUI() {
     hideMenuPopover();
     openTaskModal();
   };
+  document.querySelectorAll("#taskModeFilterBar .task-filter-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.taskModeFilter = btn.dataset.taskMode || "all";
+      renderTaskModalContent();
+    });
+  });
   document.getElementById("taskJoinMerchantBtn")?.addEventListener("click", async () => {
     await closeDialog("taskDialog");
     openOnboardModal(false);

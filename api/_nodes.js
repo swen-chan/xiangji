@@ -773,6 +773,17 @@ const STREET_BANKS = {
   ],
 };
 
+const PHONE_PREFIXES = ["138", "139", "158", "186", "136", "159", "188", "137"];
+
+function buildDemoPhone(nodeId, idx) {
+  const rA = hashSeed(`${nodeId}-phone-a-${idx}`);
+  const rB = hashSeed(`${nodeId}-phone-b-${idx}`);
+  const p = PHONE_PREFIXES[Math.floor(rA * PHONE_PREFIXES.length)];
+  const mid = String(1000 + Math.floor(rA * 8999));
+  const tail = String(1000 + Math.floor(rB * 8999));
+  return `${p}-${mid}-${tail}`;
+}
+
 function buildConcreteAddress(node, idx) {
   let bankKey = node.regionKey;
   if (node.id === "3mtluovtv2er5") bankKey = "dali";
@@ -850,6 +861,7 @@ export function generateSeededMerchants() {
         province: node.province,
         city: node.city,
         address: buildConcreteAddress(node, i),
+        contactPhone: buildDemoPhone(node.id, i),
         name: displayName,
         category: tpl.cat,
         lat,

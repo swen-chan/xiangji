@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>乡集 · 全国乡建节点与商户资产活地图</title>
   <meta name="description" content="乡集是连接全国 30 个乡建DAO官方节点与在地商户的活地图，集风物、连伙伴，支持稻米交易、社区互助与全国热力联动检索。" />
-  <link rel="icon" type="image/png" href="/art/xjdao-logo.png" />
+  <link rel="icon" type="image/png" href="/art/xiangji-logo.png" />
+  <link rel="apple-touch-icon" href="/art/xiangji-logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -178,12 +179,16 @@
       <div id="leafletMap" aria-label="全国乡建节点与商户热力活地图"></div>
       <canvas id="mapCanvasSurface"></canvas>
 
-      <!-- 左上角浮层：纯粹乡建DAO印章与《乡集》刊头 -->
+      <!-- 左上角浮层：《乡集》主品牌 Logo 与「乡建DAO 生态共建」轻联名 -->
       <header class="corner-brand">
-        <a class="dao-logo-link" href="https://xjdao.xyz" target="_blank" rel="noopener noreferrer" title="乡建DAO官网">
-          <img class="dao-logo-img" src="/art/xjdao-logo.png" alt="乡建DAO" width="34" height="34" fetchpriority="high" />
-        </a>
-        <h1 id="appTitle" tabindex="-1">乡集</h1>
+        <img class="brand-logo-img" src="/art/xiangji-logo.png" alt="乡集" width="38" height="38" fetchpriority="high" />
+        <div class="brand-title-stack">
+          <h1 id="appTitle" tabindex="-1">乡集</h1>
+          <a class="brand-partner-link" href="https://xjdao.xyz" target="_blank" rel="noopener noreferrer" title="乡建DAO 生态共建官网">
+            <span>乡建DAO 生态共建</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </div>
       </header>
 
       <!-- 左上角刊头下方：全国 / 城市集群 / 单节点 三级视图面包屑 -->
@@ -281,12 +286,12 @@
     <div id="detailSheet"></div>
   </dialog>
 
-  <!-- 2. 市集互助任务大厅模态对话框 -->
+  <!-- 2. 乡建互助任务大厅模态对话框（支持线上远程 + 线下在地） -->
   <dialog class="modal-dialog" id="taskDialog" closedby="any" aria-labelledby="taskDialogTitle">
     <div class="dialog-head">
       <div>
-        <h1 id="taskDialogTitle">市集互助任务</h1>
-        <p class="dialog-sub">接下任务现场搭把手，即刻获得稻米回馈并连起摊际互助脉络</p>
+        <h1 id="taskDialogTitle">乡建互助任务</h1>
+        <p class="dialog-sub">支持线上远程共创与线下在地互助，跨省也能参与全国乡建节点协作</p>
       </div>
       <button type="button" class="icon-close-btn" data-close="taskDialog" aria-label="关闭互助任务窗口" autofocus>
         <svg class="ico" aria-hidden="true"><use href="#ico-close"></use></svg>
@@ -304,6 +309,12 @@
       </div>
     </div>
 
+    <div class="task-filter-bar" id="taskModeFilterBar" role="tablist" aria-label="按任务方式筛选">
+      <button type="button" class="task-filter-btn active" data-task-mode="all" role="tab" aria-selected="true">全部任务</button>
+      <button type="button" class="task-filter-btn" data-task-mode="online" role="tab" aria-selected="false">线上远程 · 全国可接</button>
+      <button type="button" class="task-filter-btn" data-task-mode="offline" role="tab" aria-selected="false">线下在地</button>
+    </div>
+
     <div id="newTaskFormBox" class="tinted-panel dialog-form-container" hidden>
       <div class="form-row-2">
         <div class="form-group">
@@ -311,17 +322,26 @@
           <div class="locked-merchant-field" id="taskLockedMerchantName">-</div>
         </div>
         <div class="form-group">
+          <label for="taskModeSelect">协作方式</label>
+          <select id="taskModeSelect">
+            <option value="online">线上远程（全国伙伴可参与）</option>
+            <option value="offline">线下在地（到店/现场搭把手）</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row-2">
+        <div class="form-group">
+          <label for="taskTitleInput">需要社区伙伴协助的事</label>
+          <input id="taskTitleInput" placeholder="例如：帮忙整理南山荔枝采摘产销台账 / 撰写推广简报" />
+        </div>
+        <div class="form-group">
           <label for="taskRewardInput">任务答谢（🌾）</label>
           <input type="number" id="taskRewardInput" min="1" max="20" value="5" />
         </div>
       </div>
       <div class="form-group">
-        <label for="taskTitleInput">需要社区伙伴搭把手的事</label>
-        <input id="taskTitleInput" placeholder="例如：帮忙打包今早采摘的南山荔枝礼盒并贴溯源签" />
-      </div>
-      <div class="form-group">
         <label for="taskPerkInput">人情回馈（选填）</label>
-        <input id="taskPerkInput" placeholder="例如：现场回赠一盒现摘南山荔枝试吃" />
+        <input id="taskPerkInput" placeholder="例如：署名致谢并寄送一盒现摘南山荔枝试吃" />
       </div>
       <div class="actions-row">
         <button type="button" class="gold" id="submitNewTaskBtn">
@@ -378,14 +398,18 @@
     </div>
 
     <div class="dialog-form-container">
+      <div class="form-group">
+        <label for="fName">商户名称 *</label>
+        <input id="fName" placeholder="例如：西丽荔韵农社" autofocus />
+      </div>
       <div class="form-row-2">
-        <div class="form-group">
-          <label for="fName">商户名称 *</label>
-          <input id="fName" placeholder="例如：西丽荔韵农社" autofocus />
-        </div>
         <div class="form-group">
           <label for="fOwner">主理人称呼</label>
           <input id="fOwner" placeholder="例如：阿鹏" />
+        </div>
+        <div class="form-group">
+          <label for="fContactPhone">联系电话（选填，方便接单伙伴联系）</label>
+          <input id="fContactPhone" type="tel" placeholder="例如：138-8888-6666" />
         </div>
       </div>
 

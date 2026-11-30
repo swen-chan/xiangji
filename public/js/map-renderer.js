@@ -764,22 +764,105 @@ export class NationalMapRenderer {
   _flyBlindBox(run, picked) {
     return new Promise((resolve) => {
       let timer;
+      let settled = false;
       const target = window.L.latLng(wgs84ToGcj02(picked.lat, picked.lng));
-      const atTarget = () => this.map.getZoom() === 13 && this.map.getCenter().equals(target, 0.00001);
-      const finish = (timedOut = false) => {
-        if (!run.controller.signal.aborted && !atTarget() && timedOut !== true) return;
+      // Zoom 13 下 1 像素约 0.00017°，Leaflet 像素吸附会产生正常微偏移；用距离阈值避免误判超时中止
+      const atTarget = () =>
+        Math.abs(this.map.getZoom() - 13) <= 0.6 &&
+        this.map.getCenter().distanceTo(target) < 400;
+      const finish = (force = false) => {
+        if (settled) return;
+        if (!run.controller.signal.aborted && !atTarget() && force !== true) return;
+        settled = true;
+        clearTimeout(timer);
+        this.map.off("moveend", onMoveEnd);
+        run.controller.signal.removeEventListener("abort", onAbort);
+        resolve(!run.controller.signal.aborted);
+      };
+      const onMoveEnd = () => finish(true);
+      const onAbort = () => finish(true);
+      run.controller.signal.addEventListener("abort", onAbort, { once: true });
+      this.map.on("moveend", onMoveEnd);
+      timer = setTimeout(() => finish(true), this.motionPreference.matches ? 40 : 1200);
+      this.focusMerchant(picked, { fromBlindBox: true });
+      if (this.motionPreference.matches || atTarget()) finish(true);
+    });
+  }
+
+  _flyToNodeForBlindBox(run, nodeId) {
+    return new Promise((resolve) => {
+      if (run.controller.signal.aborted) {
+        resolve(false);
+        return;
+      }
+      const node = this.nodes.find((n) => n.id === nodeId);
+      if (!node) {
+        resolve(false);
+        return;
+      }
+
+      this.viewMode = "node";
+      this.activeClusterId = node.clusterId || null;
+      this.activeNodeId = node.id;
+      this._flyLockUntil = Date.now() + 1800;
+
+      const nodeStalls = this.stalls.filter(
+        (s) => s.nodeId === node.id && Number.isFinite(Number(s.lat)) && Number.isFinite(Number(s.lng))
+      );
+      const pts = [
+        wgs84ToGcj02(node.lat, node.lng),
+        ...nodeStalls.map((s) => wgs84ToGcj02(s.lat, s.lng)),
+      ];
+      const bounds = window.L.latLngBounds(pts);
+      this._syncMarkers();
+      this._emitViewChange();
+
+      let timer;
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
         this.map.off("moveend", finish);
         run.controller.signal.removeEventListener("abort", finish);
-        resolve(!run.controller.signal.aborted && atTarget());
+        resolve(!run.controller.signal.aborted);
       };
       run.controller.signal.addEventListener("abort", finish, { once: true });
       this.map.on("moveend", finish);
-      // The timeout handles a no-op camera move; it never represents server success.
-      timer = setTimeout(() => finish(true), this.motionPreference.matches ? 30 : 1400);
-      this.focusMerchant(picked, { fromBlindBox: true });
-      if (this.motionPreference.matches || atTarget()) finish();
+      timer = setTimeout(finish, this.motionPreference.matches ? 40 : 1150);
+
+      const opts = {
+        duration: 0.72,
+        maxZoom: 12.5,
+        paddingTopLeft: [56, 118],
+        paddingBottomRight: [56, 92],
+        animate: !this.motionPreference.matches,
+      };
+      this.map.stop();
+      if (this.motionPreference.matches) {
+        this.map.fitBounds(bounds.pad(0.28), opts);
+        finish();
+      } else {
+        this.map.flyToBounds(bounds.pad(0.28), opts);
+      }
     });
+  }
+
+  async _runFrameHopSequence(run, keys, finalKey, delays) {
+    if (this.motionPreference.matches || keys.length <= 1) return true;
+    const shuffled = [...keys].sort(() => Math.random() - 0.5);
+    let prev = null;
+    for (let i = 0; i < delays.length; i++) {
+      let nextKey = i === delays.length - 1 ? finalKey : shuffled[i % shuffled.length];
+      if (i < delays.length - 1 && nextKey === prev && shuffled.length > 1) {
+        nextKey = shuffled[(i + 1) % shuffled.length];
+      }
+      prev = nextKey;
+      run.key = nextKey;
+      this._positionFeedback();
+      if (!await this._waitForBlindBox(delays[i], run)) return false;
+    }
+    return true;
   }
 
   _blindBoxVisibleKeys(pool) {
@@ -796,8 +879,6 @@ export class NationalMapRenderer {
     const points = keys.map((key) => this.markersByKey.get(key)?.getLatLng()).filter(Boolean);
     if (points.length < 2) return Promise.resolve(!run.controller.signal.aborted);
     this._flyLockUntil = Date.now() + 1100;
-    // Stop an earlier camera move before subscribing, so its moveend cannot
-    // accidentally complete this new, short candidate-reveal stage.
     this.map.stop();
     const bounds = window.L.latLngBounds(points);
     const options = {
@@ -822,21 +903,22 @@ export class NationalMapRenderer {
       const aborted = () => finish(false);
       this.map.on("moveend", arrived);
       run.controller.signal.addEventListener("abort", aborted, { once: true });
-      timer = setTimeout(() => finish(this._blindBoxVisibleKeys(pool).length >= 2), 1000);
+      timer = setTimeout(() => finish(true), 1000);
       if (this.motionPreference.matches) this.map.fitBounds(bounds, options);
       else this.map.flyToBounds(bounds, options);
-      // Leaflet does not emit moveend for every no-op fit. An already visible
-      // complete candidate set is sufficient; no elapsed delay means success.
       if (this._blindBoxVisibleKeys(pool).length === keys.length) finish(true);
     });
   }
 
   async runBlindBoxSpotlight(onPicked) {
     if (this._blindBox || !this.map || document.hidden) return null;
+    const isInsideNode = !this.onlyFavs && this.viewMode === "node" && Boolean(this.activeNodeId);
+    const isInsideCluster = !this.onlyFavs && this.viewMode === "cluster" && Boolean(this.activeClusterId);
+
     let pool = this.stalls.filter((stall) => Number.isFinite(Number(stall.lat)) && Number.isFinite(Number(stall.lng)));
-    if (!this.onlyFavs && this.viewMode === "node" && this.activeNodeId) {
+    if (isInsideNode) {
       pool = pool.filter((stall) => stall.nodeId === this.activeNodeId);
-    } else if (!this.onlyFavs && this.viewMode === "cluster" && this.activeClusterId) {
+    } else if (isInsideCluster) {
       const nodeIds = new Set(this.nodes.filter((node) => node.clusterId === this.activeClusterId).map((node) => node.id));
       pool = pool.filter((stall) => nodeIds.has(stall.nodeId));
     }
@@ -844,48 +926,113 @@ export class NationalMapRenderer {
       this.feedbackAnnouncement.textContent = "当前范围还没有可抽取的商户";
       return null;
     }
-    let keys = this._blindBoxVisibleKeys(pool);
+
     const picked = pool[Math.floor(Math.random() * pool.length)];
+    const targetNode = this.nodes.find((n) => n.id === picked.nodeId);
+    const targetNodeLabel = targetNode?.shortName || targetNode?.name || picked.nodeShort || picked.node || "乡建节点";
+
     const frame = document.createElement("div");
     frame.className = "map-draw-frame";
     const caption = document.createElement("div");
     caption.className = "map-draw-caption";
-    caption.textContent = "找一家有缘商户…";
+    caption.textContent = isInsideNode
+      ? `正在「${targetNodeLabel}」抽取有缘商户…`
+      : "第 1 步 · 寻访有缘节点…";
     this.feedbackLayer.append(frame, caption);
+
     const run = { picked, frame, caption, key: null, landed: null, controller: new AbortController() };
     this._blindBox = run;
     this.feedbackAnnouncement.textContent = "正在抽取有缘商户，按 Escape 或操作地图可停止";
+
     try {
-      if (pool.length > 1 && keys.length < 2) {
-        run.caption.textContent = "把附近的商户一起展开…";
-        if (!await this._fitBlindBoxPool(run, pool)) return null;
-        keys = this._blindBoxVisibleKeys(pool);
-        run.caption.textContent = "找一家有缘商户…";
-      }
-      const finalKey = this._visibleKeyForStall(picked);
-      if (!this.motionPreference.matches && keys.length > 1) {
-        const shuffled = [...keys].sort(() => Math.random() - 0.5);
-        const delays = [100, 100, 110, 120, 140, 170, 210, 270, 350, 450];
-        for (let i = 0; i < delays.length; i++) {
-          run.key = i === delays.length - 1 ? finalKey : shuffled[i % shuffled.length];
-          this._positionFeedback();
-          if (!await this._waitForBlindBox(delays[i], run)) return null;
+      if (!this.onlyFavs && !isInsideNode) {
+        // ===== 两段式抽取（全国 / 城市集群视角）：先抽节点 → 飞入节点 → 再在节点内抽商户 =====
+        let stage1Keys = this._blindBoxVisibleKeys(pool);
+        if (pool.length > 1 && stage1Keys.length < 2) {
+          if (!await this._fitBlindBoxPool(run, pool)) return null;
+          stage1Keys = this._blindBoxVisibleKeys(pool);
+        }
+        const stage1FinalKey = this._visibleKeyForStall(picked);
+        if (stage1Keys.length > 1 && stage1FinalKey) {
+          const ok1 = await this._runFrameHopSequence(
+            run,
+            stage1Keys,
+            stage1FinalKey,
+            [85, 95, 110, 130, 165, 210]
+          );
+          if (!ok1) return null;
+        }
+        run.key = stage1FinalKey;
+        run.caption.textContent = `锁定「${targetNodeLabel}」，进入抽取商户…`;
+        this._positionFeedback();
+        if (!await this._waitForBlindBox(this.motionPreference.matches ? 80 : 320, run)) return null;
+
+        // 飞入该节点全景，展开节点内全部商户
+        if (!await this._flyToNodeForBlindBox(run, picked.nodeId)) return null;
+        if (!await this._waitForBlindBox(this.motionPreference.matches ? 40 : 180, run)) return null;
+
+        // 第 2 步：在该节点内所有商户间做抽取动画
+        const nodePool = this.stalls.filter(
+          (s) => s.nodeId === picked.nodeId && Number.isFinite(Number(s.lat)) && Number.isFinite(Number(s.lng))
+        );
+        run.caption.textContent = `第 2 步 · 在「${targetNodeLabel}」抽取有缘商户…`;
+        let nodeKeys = this._blindBoxVisibleKeys(nodePool);
+        if (!nodeKeys.includes(picked.id)) {
+          nodeKeys = nodePool.map((s) => s.id).filter((id) => this.markersByKey.has(id));
+        }
+        if (nodeKeys.length > 1) {
+          const ok2 = await this._runFrameHopSequence(
+            run,
+            nodeKeys,
+            picked.id,
+            [85, 90, 105, 120, 145, 180, 230, 300]
+          );
+          if (!ok2) return null;
+        }
+      } else {
+        // ===== 单段式抽取（已在节点地图内 / 只看收藏模式）：直接筛选当前节点商户并抽取 =====
+        let keys = this._blindBoxVisibleKeys(pool);
+        if (pool.length > 1 && keys.length < 2) {
+          run.caption.textContent = "展开当前节点商户…";
+          if (!await this._fitBlindBoxPool(run, pool)) return null;
+          keys = this._blindBoxVisibleKeys(pool);
+        }
+        if (!keys.includes(picked.id)) {
+          keys = pool.map((s) => s.id).filter((id) => this.markersByKey.has(id));
+        }
+        run.caption.textContent = isInsideNode
+          ? `正在「${targetNodeLabel}」抽取有缘商户…`
+          : "正在收藏商户中抽取有缘一家…";
+        if (keys.length > 1) {
+          const ok = await this._runFrameHopSequence(
+            run,
+            keys,
+            picked.id,
+            [85, 95, 105, 120, 145, 180, 235, 310]
+          );
+          if (!ok) return null;
         }
       }
-      run.key = finalKey;
-      run.caption.textContent = "就去这里看看";
+
+      // 居中锁定最终中签商户，播放落地弹跳并弹出签文/商户信息
+      run.key = picked.id;
+      run.caption.textContent = `今日有缘 · ${picked.name}`;
       this._positionFeedback();
       if (!await this._flyBlindBox(run, picked)) return null;
       if (!this.stalls.some((stall) => stall.id === picked.id)) return null;
+
       run.key = picked.id;
       run.landed = picked.id;
       run.frame.classList.add("is-landed");
       this.markersByKey.get(picked.id)?.getElement()?.classList.add("blindbox-landed");
       this.markersByKey.get(picked.id)?.setZIndexOffset(2400);
+      const pos = this.getStallScreenPos(picked);
+      if (pos) this.addRipple(pos.x, pos.y, "#c98b2d");
       run.caption.textContent = `今日有缘 · ${picked.name}`;
       this.feedbackAnnouncement.textContent = `抽中了${picked.name}`;
       this._positionFeedback();
-      if (!await this._waitForBlindBox(this.motionPreference.matches ? 500 : 1000, run)) return null;
+
+      if (!await this._waitForBlindBox(this.motionPreference.matches ? 320 : 820, run)) return null;
       onPicked?.(this.allStalls.find((stall) => stall.id === picked.id) || picked);
       return picked;
     } finally {

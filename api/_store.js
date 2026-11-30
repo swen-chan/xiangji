@@ -402,15 +402,27 @@ export async function ensureHydrated() {
         ? parsed.customMerchants
         : [];
 
+      const customById = new Map(
+        customMerchants.filter((m) => m && m.id).map((m) => [m.id, m])
+      );
+
       const hydratedSeeded = SEEDED_MERCHANTS.map((base) => {
+        const legacyCustom = customById.get(base.id);
         const ov = overrides[base.id];
-        if (!ov) return structuredClone(base);
+        const merged = legacyCustom
+          ? {
+              ...structuredClone(base),
+              ...legacyCustom,
+              contactPhone: legacyCustom.contactPhone || base.contactPhone || "",
+            }
+          : structuredClone(base);
+        if (!ov) return merged;
         return {
-          ...structuredClone(base),
-          heat: Number.isFinite(Number(ov.heat)) ? Number(ov.heat) : base.heat,
-          daysAgo: Number.isFinite(Number(ov.daysAgo)) ? Number(ov.daysAgo) : base.daysAgo,
-          _paymentKey: String(ov._paymentKey ?? base._paymentKey ?? ""),
-          _pointId: String(ov._pointId ?? base._pointId ?? ""),
+          ...merged,
+          heat: Number.isFinite(Number(ov.heat)) ? Number(ov.heat) : merged.heat,
+          daysAgo: Number.isFinite(Number(ov.daysAgo)) ? Number(ov.daysAgo) : merged.daysAgo,
+          _paymentKey: String(ov._paymentKey ?? merged._paymentKey ?? ""),
+          _pointId: String(ov._pointId ?? merged._pointId ?? ""),
         };
       });
 

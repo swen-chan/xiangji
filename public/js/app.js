@@ -2895,7 +2895,8 @@ function fetchSnapshot(kind, isInitial = false) {
 function startLiveSync() {
   let generation = 0;
   const timers = new Map();
-  const intervals = { heat: 1000, full: 3200 };
+  // 降低轮询频次，显著减少 Upstash Redis / Vercel Serverless 额度占用，同时保留 3 秒内硬件回响响应
+  const intervals = { heat: 3000, full: 9000 };
   async function tick(kind, run) {
     if (run !== generation || document.hidden) return;
     const started = performance.now();

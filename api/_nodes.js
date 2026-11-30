@@ -887,6 +887,44 @@ export function generateSeededMerchants() {
     }
   });
 
+  // 永久固化小蘑菇硬件桥接绑定的演示体验摊（防止 Redis 清理或重置导致硬件推送 404）
+  merchants.push({
+    id: "stall-mx2l7wiz-9fn",
+    boothId: "M302",
+    nodeId: "3mtluovtv2er5",
+    node: "云南云丰耕乡生态农业农民专业合作社",
+    nodeShort: "云南云丰耕乡",
+    province: "云南省",
+    city: "大理",
+    address: "云南省大理白族自治州大理市",
+    contactPhone: "138-8721-9056",
+    name: "乡集·回响体验摊",
+    category: "手作器物",
+    lat: 25.680243,
+    lng: 100.300122,
+    heat: 18,
+    daysAgo: 0,
+    ownerName: "angie",
+    ownerSub: "xjdao:3n3iio45fwy7h",
+    did: "@angie.web5.xjdao.net",
+    story:
+      "乡集·回响，是连接线下市集与线上社区的小蘑菇。欢迎来到摊位体验：将手掌靠近感应区，看看小蘑菇怎样回应，也聊聊你希望在赶集中获得什么帮助。现场互动只记录热闹，不代表评分；线上支持则带来另一份回应。",
+    aiPitch:
+      "小蘑菇「乡集·回响」硬件联动体验摊，位于大理「云南云丰耕乡」节点，支持线上点赞触发硬件语音与灯光回响。",
+    thumb: "/art/real-pottery-stall.jpg",
+    photo: "/art/real-pottery-stall.jpg",
+    goods: [
+      {
+        id: "stall-mx2l7wiz-9fn-g1",
+        name: "乡集·回响体验摊主打风物",
+        spec: "产地精选 1 份",
+        price: 5,
+      },
+    ],
+    _paymentKey: "",
+    _pointId: "",
+  });
+
   return merchants;
 }
 

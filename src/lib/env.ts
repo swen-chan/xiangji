@@ -1,0 +1,82 @@
+export interface AppEnv {
+  port: number;
+  host: string;
+  nodeEnv: string;
+  publicSiteUrl: string;
+  cookieSecret: string;
+  databaseUrl: string;
+  uploadDir: string;
+  xjdaoFrontendOrigin: string;
+  xjdaoApiOrigin: string;
+  xjdaoClientId: string;
+  xjdaoClientSecret: string;
+  xjdaoRedirectUri: string;
+  semiFrontendUrl: string;
+  semiIssuer: string;
+  semiClientId: string;
+  semiClientSecret: string;
+  semiRedirectUri: string;
+  amapWebKey: string;
+}
+
+function trimTrailingSlash(url: string): string {
+  return url.replace(/\/+$/, "");
+}
+
+export function getEnv(): AppEnv {
+  const nodeEnv = (process.env.NODE_ENV || "development").trim();
+  const cookieSecret = (process.env.COOKIE_SECRET || "").trim();
+  if (nodeEnv === "production" && !cookieSecret) {
+    throw new Error("COOKIE_SECRET must be set in production");
+  }
+
+  return {
+    port: Number(process.env.PORT || 3000),
+    host: (process.env.HOST || "0.0.0.0").trim(),
+    nodeEnv,
+    publicSiteUrl: trimTrailingSlash((process.env.PUBLIC_SITE_URL || "").trim()),
+    cookieSecret: cookieSecret || "xiangji-local-dev-cookie-secret",
+    databaseUrl: (process.env.DATABASE_URL || "").trim(),
+    uploadDir: (process.env.UPLOAD_DIR || "./data/uploads").trim(),
+    xjdaoFrontendOrigin: trimTrailingSlash(
+      (process.env.XJDAO_FRONTEND_ORIGIN || "https://xjdao.net").trim()
+    ),
+    xjdaoApiOrigin: trimTrailingSlash(
+      (process.env.XJDAO_API_ORIGIN || "https://xjdao.net").trim()
+    ),
+    xjdaoClientId: (process.env.XJDAO_CLIENT_ID || "").trim(),
+    xjdaoClientSecret: (process.env.XJDAO_CLIENT_SECRET || "").trim(),
+    xjdaoRedirectUri: (process.env.XJDAO_REDIRECT_URI || "").trim(),
+    semiFrontendUrl: trimTrailingSlash(
+      (process.env.SEMI_FRONTEND_URL || "https://www.semi.im").trim()
+    ),
+    semiIssuer: trimTrailingSlash(
+      (process.env.SEMI_ISSUER || "https://api.semi.im").trim()
+    ),
+    semiClientId: (process.env.SEMI_CLIENT_ID || "").trim(),
+    semiClientSecret: (process.env.SEMI_CLIENT_SECRET || "").trim(),
+    semiRedirectUri: (process.env.SEMI_REDIRECT_URI || "").trim(),
+    amapWebKey: (process.env.AMAP_WEB_KEY || "").trim(),
+  };
+}
+
+const DEFAULT_PUBLIC_FALLBACK = "https://xiangji.xjdao.net";
+
+export function resolvePublicSiteUrl(requestHost?: string, forwardedProto?: string): string {
+  const env = getEnv();
+  if (env.publicSiteUrl && env.publicSiteUrl.startsWith("https://")) {
+    return env.publicSiteUrl;
+  }
+  const host = (requestHost || "").split(",")[0].trim();
+  const isLocal =
+    !host ||
+    host.startsWith("localhost") ||
+    host.startsWith("127.0.0.1") ||
+    host.startsWith("192.168.") ||
+    host.startsWith("10.");
+  if (isLocal) {
+    return DEFAULT_PUBLIC_FALLBACK;
+  }
+  const proto = (forwardedProto || "https").split(",")[0].trim();
+  return `${proto === "http" ? "https" : proto}://${host}`;
+}

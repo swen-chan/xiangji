@@ -1977,6 +1977,11 @@ body.scan-onboard-mode #onboardDialog::backdrop {
   border-bottom: 1px solid var(--line);
 }
 
+.dialog-head > button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .dialog-head h1 {
   font-family: var(--serif);
   font-size: 22px;
@@ -2643,6 +2648,8 @@ code {
 
 .poster-preview canvas {
   max-width: 100%;
+  max-height: min(58vh, 500px);
+  width: auto;
   height: auto;
   border-radius: var(--radius-md);
   border: 1px solid var(--line-strong);

@@ -31,8 +31,9 @@ export const authRoutes = new Hono();
 
 function deriveCallbackUrl(c: { req: { header: (k: string) => string | undefined; url: string } }, configured: string, path: string): string {
   if (configured) return configured;
-  const host = (c.req.header("x-forwarded-host") || c.req.header("host") || "").split(",")[0].trim();
-  const proto = (c.req.header("x-forwarded-proto") || (c.req.url.startsWith("https://") ? "https" : "http")).split(",")[0].trim();
+  const parsedUrl = new URL(c.req.url);
+  const host = (c.req.header("x-forwarded-host") || c.req.header("host") || parsedUrl.host).split(",")[0].trim();
+  const proto = (c.req.header("x-forwarded-proto") || parsedUrl.protocol.replace(/:$/, "")).split(",")[0].trim();
   return `${proto}://${host}${path}`;
 }
 

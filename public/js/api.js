@@ -10,7 +10,7 @@ export function escapeHtml(str) {
   })[c]);
 }
 
-const DEFAULT_PUBLIC_ORIGIN = "https://xiangji.xjdao.net";
+const DEFAULT_PUBLIC_ORIGIN = "https://map.xjdao.xyz";
 
 export function getPublicOrigin(configuredOrigin = "") {
   if (configuredOrigin && configuredOrigin.startsWith("https://")) {

@@ -3,7 +3,9 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
+import { isDatabaseConfigured, runMigrationsAndSeed } from "./db/index.js";
 import { getEnv } from "./lib/env.js";
+import { isOssConfigured } from "./lib/storage.js";
 import { authRoutes } from "./routes/auth.js";
 import { geocodeRoutes } from "./routes/geocode.js";
 import { merchantRoutes } from "./routes/merchants.js";
@@ -28,20 +30,30 @@ const MIME_TYPES: Record<string, string> = {
 
 export const app = new Hono();
 
-app.get("/api/health", (c) => c.json({ ok: true }));
+app.get("/api/health", (c) =>
+  c.json({
+    ok: true,
+    dbConfigured: isDatabaseConfigured(),
+    storage: isOssConfigured() ? "oss" : "local-dev",
+  })
+);
 
 app.route("/", authRoutes);
 app.route("/", merchantRoutes);
 app.route("/", shareRoutes);
 app.route("/", geocodeRoutes);
 
-// 托管商户上传的持久化展示图与第三方店铺二维码
+// 仅限本地开发未配 OSS 时的模拟上传图片读取；生产环境所有图片直出阿里云 OSS 公网域名
 app.get("/uploads/:filename", async (c) => {
+  const env = getEnv();
+  if (env.nodeEnv === "production" || isOssConfigured()) {
+    return c.notFound();
+  }
   const rawName = c.req.param("filename");
   if (!/^[A-Za-z0-9._-]+$/.test(rawName) || rawName.includes("..")) {
     return c.notFound();
   }
-  const filePath = join(getEnv().uploadDir, rawName);
+  const filePath = join(env.localUploadDir, rawName);
   try {
     const buf = await readFile(filePath);
     const mime = MIME_TYPES[extname(rawName).toLowerCase()] || "application/octet-stream";
@@ -80,8 +92,12 @@ app.get("*", async (c) => {
   }
 });
 
-if (process.env.XIANGJI_NO_LISTEN !== "1") {
+async function startServer(): Promise<void> {
   const env = getEnv();
+  if (isDatabaseConfigured()) {
+    await runMigrationsAndSeed();
+    console.log("PostgreSQL 迁移与 30 个官方节点初始化已就绪");
+  }
   serve(
     {
       fetch: app.fetch,
@@ -89,7 +105,16 @@ if (process.env.XIANGJI_NO_LISTEN !== "1") {
       port: env.port,
     },
     (info) => {
-      console.log(`《乡集》服务已启动: http://${info.address}:${info.port}`);
+      console.log(
+        `《乡集》服务已启动: http://${info.address}:${info.port} (storage=${isOssConfigured() ? "oss" : "local-dev"})`
+      );
     }
   );
+}
+
+if (process.env.XIANGJI_NO_LISTEN !== "1") {
+  startServer().catch((err) => {
+    console.error("《乡集》服务启动失败:", err);
+    process.exit(1);
+  });
 }

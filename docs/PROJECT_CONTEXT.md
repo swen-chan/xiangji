@@ -11,9 +11,10 @@
 为赶上元旦乡建 DAO 年度应用展（14 天开发 + 展后约 1 个月维护微调），经与乡建 DAO 团队会议确认，当前上线目标与产品边界做如下收敛：
 
 1. **上线环境与基础设施**：
-   - 本期仍在 **乡建 DAO 测试站体系（`xjdao.net` 生态子域名）** 上线，暂不切正式站；
-   - 直接使用乡建 DAO 位于 **AWS** 上的服务器与 **PostgreSQL** 数据库；
-   - 架构由 Vercel Serverless + Upstash Redis 升级为 **`Node.js 22 + TypeScript + Hono + Drizzle ORM (PostgreSQL)` 独立服务（Docker 交付）+ 彻底修剪瘦身后的原生 ESM 前端**。
+   - 公网访问域名已定为 **`https://map.xjdao.xyz`**，部署于乡建 DAO **阿里云服务器**（交付标准 `Dockerfile`，无状态容器，启动自动执行 PostgreSQL 迁移建表）；
+   - 数据库使用阿里云服务器内置 **PostgreSQL**（独立库），商户实拍照片与第三方店铺二维码直传 **阿里云 OSS**；
+   - 登录与社区广场发帖通过环境变量对接乡建 DAO 测试站（`https://xjdao.net`，随时可按需切正式站）与 Semi（`https://www.semi.im`）；
+   - 架构由 Vercel Serverless + Upstash Redis 升级为 **`Node.js 22 + TypeScript + Hono + Drizzle ORM (PostgreSQL)` 独立服务（Docker 交付）+ 阿里云 OSS + 彻底修剪瘦身后的原生 ESM 前端**。
 2. **产品叙事转型（彻底去“集市/摊位”化）**：
    - 全面废弃黑客松时期遗留的“摊位 / 摊主 / 摆摊 / 赶集 / 市集”等说法；
    - 整体叙事统一升级为 **「乡建节点 — 在地商户」的线上信息展览与社区交流**。

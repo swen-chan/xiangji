@@ -10,13 +10,16 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
-    "db:push": "drizzle-kit push"
+    "db:push": "drizzle-kit push",
+    "import:merchants": "tsx src/scripts/import-merchants.ts",
+    "import:merchants:prod": "node dist/scripts/import-merchants.js"
   },
   "dependencies": {
     "@hono/node-server": "^1.14.1",
     "drizzle-orm": "^0.41.0",
     "hono": "^4.7.6",
-    "postgres": "^3.4.5"
+    "postgres": "^3.4.5",
+    "read-excel-file": "^9.3.25"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

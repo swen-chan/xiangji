@@ -1,6 +1,6 @@
 # 《乡集》(xiangji) Agent 开发与设计规范 (AGENTS.md)
 
-本项目为 **《乡集》（`xiangji`）—— 全国乡建节点与在地商户的线上信息展览、风物导览与社区交流应用**（目标架构：`Node.js 22 + TypeScript + Hono + Drizzle ORM (PostgreSQL)` + 原生 HTML/CSS/ES Modules + 本地化 Leaflet 高德底图；两周上线目标环境为乡建 DAO 测试站体系 `https://xjdao.net` 及其生态子域名）。
+本项目为 **《乡集》（`xiangji`）—— 全国乡建节点与在地商户的线上信息展览、风物导览与社区交流应用**（目标架构：`Node.js 22 + TypeScript + Hono + Drizzle ORM (PostgreSQL)` + 阿里云 OSS + 原生 HTML/CSS/ES Modules + 本地化 Leaflet 高德底图；公网子域名 `https://map.xjdao.xyz`，对接乡建 DAO 测试站 `https://xjdao.net` OAuth 与社区广场）。
 
 ---
 

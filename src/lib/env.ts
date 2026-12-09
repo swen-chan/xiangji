@@ -5,7 +5,15 @@ export interface AppEnv {
   publicSiteUrl: string;
   cookieSecret: string;
   databaseUrl: string;
-  uploadDir: string;
+  localUploadDir: string;
+  ossRegion: string;
+  ossBucket: string;
+  ossAccessKeyId: string;
+  ossAccessKeySecret: string;
+  ossStsToken: string;
+  ossEndpoint: string;
+  ossPrefix: string;
+  ossPublicBaseUrl: string;
   xjdaoFrontendOrigin: string;
   xjdaoApiOrigin: string;
   xjdaoClientId: string;
@@ -37,7 +45,15 @@ export function getEnv(): AppEnv {
     publicSiteUrl: trimTrailingSlash((process.env.PUBLIC_SITE_URL || "").trim()),
     cookieSecret: cookieSecret || "xiangji-local-dev-cookie-secret",
     databaseUrl: (process.env.DATABASE_URL || "").trim(),
-    uploadDir: (process.env.UPLOAD_DIR || "./data/uploads").trim(),
+    localUploadDir: (process.env.LOCAL_UPLOAD_DIR || "./data/uploads").trim(),
+    ossRegion: (process.env.OSS_REGION || "").trim(),
+    ossBucket: (process.env.OSS_BUCKET || "").trim(),
+    ossAccessKeyId: (process.env.OSS_ACCESS_KEY_ID || "").trim(),
+    ossAccessKeySecret: (process.env.OSS_ACCESS_KEY_SECRET || "").trim(),
+    ossStsToken: (process.env.OSS_STS_TOKEN || "").trim(),
+    ossEndpoint: trimTrailingSlash((process.env.OSS_ENDPOINT || "").trim()),
+    ossPrefix: (process.env.OSS_PREFIX || "xiangji").trim(),
+    ossPublicBaseUrl: trimTrailingSlash((process.env.OSS_PUBLIC_BASE_URL || "").trim()),
     xjdaoFrontendOrigin: trimTrailingSlash(
       (process.env.XJDAO_FRONTEND_ORIGIN || "https://xjdao.net").trim()
     ),
@@ -60,7 +76,7 @@ export function getEnv(): AppEnv {
   };
 }
 
-const DEFAULT_PUBLIC_FALLBACK = "https://xiangji.xjdao.net";
+const DEFAULT_PUBLIC_FALLBACK = "https://map.xjdao.xyz";
 
 export function resolvePublicSiteUrl(requestHost?: string, forwardedProto?: string): string {
   const env = getEnv();

@@ -1,6 +1,3 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { and, desc, eq, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import { OFFICIAL_NODES } from "../data/official-nodes.js";
@@ -19,8 +16,9 @@ import {
   type MerchantCategory,
   type ShopPlatform,
 } from "../db/schema.js";
-import { getEnv, resolvePublicSiteUrl } from "../lib/env.js";
+import { resolvePublicSiteUrl } from "../lib/env.js";
 import { readSession } from "../lib/session.js";
+import { uploadImageToStorage } from "../lib/storage.js";
 
 const ALLOWED_CATEGORIES = new Set<string>(MERCHANT_CATEGORIES);
 const ALLOWED_PLATFORMS = new Set<string>(SHOP_PLATFORMS);
@@ -229,7 +227,7 @@ merchantRoutes.get("/api/merchants/mine", async (c) => {
   });
 });
 
-// 3. 上传商户展示照片或第三方店铺二维码至服务器持久化目录
+// 3. 上传商户展示照片或第三方店铺二维码（生产直传阿里云 OSS，本地开发未配 OSS 时存本地模拟目录）
 merchantRoutes.post("/api/uploads", async (c) => {
   if (!isDatabaseConfigured()) {
     return c.json({ error: "DATABASE_URL 未配置，暂不可上传商户资料" }, 503);
@@ -252,16 +250,21 @@ merchantRoutes.post("/api/uploads", async (c) => {
     return c.json({ error: "单张图片大小不能超过 5MB" }, 413);
   }
 
-  const uploadDir = getEnv().uploadDir;
-  await mkdir(uploadDir, { recursive: true });
-  const filename = `${Date.now()}-${randomUUID()}${ext}`;
-  const buffer = Buffer.from(await file.arrayBuffer());
-  await writeFile(join(uploadDir, filename), buffer);
-
-  return c.json({
-    ok: true,
-    url: `/uploads/${filename}`,
-  });
+  try {
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const url = await uploadImageToStorage({
+      buffer,
+      contentType: file.type,
+      ext,
+      folder: "uploads",
+    });
+    return c.json({ ok: true, url });
+  } catch (err) {
+    return c.json(
+      { error: err instanceof Error ? err.message : "图片上传失败" },
+      502
+    );
+  }
 });
 
 interface MerchantPayload {

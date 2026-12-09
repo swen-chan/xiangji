@@ -1,5 +1,8 @@
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
+import { migrate } from "drizzle-orm/postgres-js/migrator";
+import postgres, { type Sql } from "postgres";
 import { OFFICIAL_NODES } from "../data/official-nodes.js";
 import { getEnv } from "../lib/env.js";
 import * as schema from "./schema.js";
@@ -8,13 +11,15 @@ export type AppDb = PostgresJsDatabase<typeof schema>;
 
 export class DatabaseNotConfiguredError extends Error {
   constructor() {
-    super("DATABASE_URL 未配置，请填入乡建DAO PostgreSQL 连接串");
+    super("DATABASE_URL 未配置，请填入 PostgreSQL 连接串");
     this.name = "DatabaseNotConfiguredError";
   }
 }
 
+let sqlClient: Sql | null = null;
 let dbInstance: AppDb | null = null;
 let nodesSeedPromise: Promise<void> | null = null;
+let migrationPromise: Promise<void> | null = null;
 
 export function isDatabaseConfigured(): boolean {
   return Boolean(getEnv().databaseUrl);
@@ -26,14 +31,44 @@ export function getDb(): AppDb {
     throw new DatabaseNotConfiguredError();
   }
   if (!dbInstance) {
-    const client = postgres(url, {
+    sqlClient = postgres(url, {
       max: 10,
       idle_timeout: 20,
       connect_timeout: 10,
     });
-    dbInstance = drizzle(client, { schema });
+    dbInstance = drizzle(sqlClient, { schema });
   }
   return dbInstance;
+}
+
+export async function closeDb(): Promise<void> {
+  if (sqlClient) {
+    await sqlClient.end({ timeout: 5 });
+    sqlClient = null;
+    dbInstance = null;
+    nodesSeedPromise = null;
+    migrationPromise = null;
+  }
+}
+
+/**
+ * 容器启动或 CLI 运行时幂等执行 Drizzle SQL 迁移并初始化 30 个官方节点
+ */
+export async function runMigrationsAndSeed(): Promise<void> {
+  if (!isDatabaseConfigured()) return;
+  if (!migrationPromise) {
+    migrationPromise = (async () => {
+      const db = getDb();
+      const here = dirname(fileURLToPath(import.meta.url));
+      const migrationsFolder = resolve(here, "..", "..", "drizzle");
+      await migrate(db, { migrationsFolder });
+      await ensureOfficialNodesSeeded();
+    })().catch((err) => {
+      migrationPromise = null;
+      throw err;
+    });
+  }
+  return migrationPromise;
 }
 
 export async function ensureOfficialNodesSeeded(): Promise<void> {

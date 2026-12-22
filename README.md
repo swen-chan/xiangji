@@ -70,11 +70,15 @@ docker run -d \
 
 ## 本地模拟开发
 
-1. 复制环境变量并按需填写：
+1. 首次开发时复制环境变量模板。已有 `.env` 时请保留原文件：
 
 ```bash
-cp .env.example .env
+cp -n .env.example .env
 ```
+
+本机预览时将 `HOST` 设为 `127.0.0.1`，用于检查地图、商户资料和图片。保留 `PUBLIC_SITE_URL=https://map.xjdao.xyz`。服务器使用独立配置，请勿复制本机 `.env`。
+
+真实登录请从部署好且证书有效的 [乡集公网首页](https://map.xjdao.xyz/) 发起。[xjdao 登录指南](https://github.com/xjdao2025/integration/blob/main/xjdao-oauth-login.md)要求使用已登记的完整 HTTPS 回调。核对应用管理页与 `XJDAO_REDIRECT_URI` 均为 `https://map.xjdao.xyz/auth/xjdao/callback`。本机 HTTP 地址会被拒绝，从本机发起登录再返回公网也无法带回本机的登录 Cookie。Semi 的回调请按上表单独核对。
 
 2. 启动本地 PostgreSQL（或使用本机已有 PG）：
 
@@ -85,8 +89,8 @@ docker compose -f docker-compose.dev.yml up -d
 3. 安装依赖并启动开发服务（未填 OSS 密钥时本地开发模式自动落盘 `./data/uploads`）：
 
 ```bash
-npm install
-npm run dev
+npm ci
+node --env-file=.env "$(command -v npm)" run dev
 ```
 
 访问 `http://127.0.0.1:3000`（商户入驻直达：`http://127.0.0.1:3000/?mode=onboard`）。
@@ -101,9 +105,11 @@ npm run dev
 # 1. 先预检表格字段、坐标与图片文件映射（不写库、不传 OSS）
 npm run import:merchants -- /path/to/解压后的节点收集包 --dry-run
 
-# 2. 校验通过后正式导入（自动上传照片/二维码至 OSS 并幂等写入 PostgreSQL）
-npm run import:merchants -- /path/to/解压后的节点收集包
+# 2. 确认目标库与图片存储配置后再执行导入
+node --env-file=.env --import tsx src/scripts/import-merchants.ts /path/to/解压后的节点收集包
 ```
+
+同一节点内按商户名新增或更新，重复执行会重新上传图片。导入中断后先核对数据库记录与已上传对象，再决定如何恢复。
 
 容器内执行同样支持：`node dist/scripts/import-merchants.js /path/to/收集包`。
 

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { OFFICIAL_NODES } from "../data/official-nodes.js";
 import { appendActionEvent, getDb, isDatabaseConfigured } from "../db/index.js";
@@ -88,24 +88,33 @@ shareRoutes.post("/api/posts/share", async (c) => {
   let subjectId = sess.userId;
 
   if (merchantId) {
-    const m = await db.query.merchants.findFirst({ where: eq(merchants.id, merchantId) });
-    if (m) {
-      const parentNode = OFFICIAL_NODES.find((n) => n.id === m.nodeId);
-      targetUrl = `${publicSiteUrl}/?merchant=${encodeURIComponent(m.id)}`;
-      cardTitle = `乡集商户展览 · ${m.name}`;
-      cardDescription = `${parentNode?.shortName || parentNode?.name || "乡建节点"} · ${m.story.slice(0, 120)}`;
-      subjectType = "merchant";
-      subjectId = m.id;
+    if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(merchantId)) {
+      return c.json({ error: "商户编号格式有误" }, 400);
     }
+    const merchant = await db.query.merchants.findFirst({
+      columns: { id: true, nodeId: true, name: true, story: true },
+      where: and(
+        eq(merchants.id, merchantId),
+        eq(merchants.status, "active"),
+        eq(merchants.publicConsent, true)
+      ),
+    });
+    if (!merchant) return c.json({ error: "该商户暂不可分享" }, 404);
+
+    const parentNode = OFFICIAL_NODES.find((node) => node.id === merchant.nodeId);
+    targetUrl = `${publicSiteUrl}/?merchant=${encodeURIComponent(merchant.id)}`;
+    cardTitle = `乡集商户展览 · ${merchant.name}`;
+    cardDescription = `${parentNode?.shortName || parentNode?.name || "乡建节点"} · ${merchant.story.slice(0, 120)}`;
+    subjectType = "merchant";
+    subjectId = merchant.id;
   } else if (nodeId) {
-    const n = OFFICIAL_NODES.find((item) => item.id === nodeId);
-    if (n) {
-      targetUrl = `${publicSiteUrl}/?node=${encodeURIComponent(n.id)}`;
-      cardTitle = `乡集节点 · ${n.name}`;
-      cardDescription = n.description.slice(0, 140);
-      subjectType = "node";
-      subjectId = n.id;
-    }
+    const node = OFFICIAL_NODES.find((item) => item.id === nodeId);
+    if (!node) return c.json({ error: "该节点暂不可分享" }, 404);
+    targetUrl = `${publicSiteUrl}/?node=${encodeURIComponent(node.id)}`;
+    cardTitle = `乡集节点 · ${node.name}`;
+    cardDescription = node.description.slice(0, 140);
+    subjectType = "node";
+    subjectId = node.id;
   }
 
   // 确保动态文本包含《乡集》直达链接，支持从社区广场一键跳回

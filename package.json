@@ -15,8 +15,8 @@
     "import:merchants:prod": "node dist/scripts/import-merchants.js"
   },
   "dependencies": {
-    "@hono/node-server": "^1.14.1",
-    "drizzle-orm": "^0.41.0",
+    "@hono/node-server": "^2.1.13",
+    "drizzle-orm": "^0.45.4",
     "hono": "^4.7.6",
     "postgres": "^3.4.5",
     "read-excel-file": "^9.3.25"

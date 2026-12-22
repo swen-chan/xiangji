@@ -326,12 +326,12 @@ function parseMerchantInput(raw: Record<string, unknown>): MerchantPayload {
     throw new Error("请至少上传 1 张实拍照片（最多 3 张，第 1 张为封面）");
   }
 
-  const publicConsent = Boolean(raw.publicConsent);
+  const publicConsent = raw.publicConsent === true;
   if (!publicConsent) {
     throw new Error("请先勾选同意将商户信息与照片在《乡集》公开展示");
   }
 
-  const phonePublic = Boolean(raw.phonePublic);
+  const phonePublic = raw.phonePublic === true;
   const locationRaw = String(raw.locationRaw || `${lat.toFixed(6)}, ${lng.toFixed(6)}`).trim().slice(0, 300);
   const featuredItems = String(raw.featuredItems || "").trim().slice(0, 120);
   const openHours = String(raw.openHours || "").trim().slice(0, 80);
